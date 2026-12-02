@@ -88,9 +88,10 @@
   .grid.small .main { flex: 1; }
 
   /* access view */
-  .panel { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 8px 20px 16px; margin-top: 6px; overflow-x: auto; }
+  .panel { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 0 20px 16px; margin-top: 6px; overflow: auto; max-height: calc(100vh - 40px); }
   table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-  th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); font-weight: 600; padding: 12px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); font-weight: 600; padding: 12px 8px; border-bottom: 1px solid var(--line); white-space: nowrap;
+    position: sticky; top: 0; z-index: 2; background: #fff; box-shadow: inset 0 -1px 0 var(--line); }
   td { padding: 10px 8px; border-bottom: 1px solid #f1f3f8; vertical-align: top; }
   td.c, th.c { text-align: center; }
   .y { color: #1f8a4c; font-weight: 700; } .n { color: #cbd0dc; }
