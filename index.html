@@ -51,10 +51,27 @@
   .chat-body { flex: 1; padding: 18px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; background: linear-gradient(#fff, #fafbfe); }
   .bubble { background: var(--navy-soft); border-radius: 14px 14px 14px 4px; padding: 12px 14px; font-size: 13.5px; color: var(--ink); }
   .try { font-size: 11.5px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin-top: 10px; font-weight: 600; }
-  .q { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 13px; color: var(--muted); background: #fff; }
+  .q { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 13px; color: var(--muted); background: #fff; text-align: left; }
+  button.q:hover:not(:disabled) { border-color: #c9d1e6; color: var(--ink); }
+  .bubble.me { align-self: flex-end; background: var(--navy); color: #fff; border-radius: 14px 14px 4px 14px; max-width: 88%; }
+  .bubble.bot { background: #fff; border: 1px solid var(--line); }
+  .bubble.bot p { margin: 0 0 8px; } .bubble.bot p:last-child { margin: 0; }
+  .bubble.bot ul { margin: 0 0 8px; padding-left: 18px; }
+  .bubble.bot table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 6px 0 8px; }
+  .bubble.bot th { font-size: 11px; padding: 6px 4px; text-transform: none; letter-spacing: 0; white-space: normal; }
+  .bubble.bot td { padding: 5px 4px; border-bottom: 1px solid #f1f3f8; }
+  .bubble.bot td.num, .bubble.bot th.num { text-align: right; white-space: nowrap; }
+  .bubble.wait { color: var(--muted); display: flex; gap: 8px; align-items: center; }
+  .bubble.err { background: var(--maroon-soft); color: var(--maroon); }
+  .dots { display: inline-flex; gap: 3px; } .dots i { width: 6px; height: 6px; border-radius: 50%; background: #9aa6c7; animation: blink 1.2s infinite; }
+  .dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+  .chat-note { font-size: 11.5px; color: var(--muted); padding: 0 16px 10px; margin-top: -6px; }
   .chat-in { display: flex; gap: 8px; padding: 14px; border-top: 1px solid var(--line); }
   .chat-in input { flex: 1; font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #f7f8fc; }
-  .chat-in button { width: 40px; border: 0; border-radius: 12px; background: #cfd5e6; color: #fff; font-size: 17px; }
+  .chat-in button { width: 40px; border: 0; border-radius: 12px; background: var(--navy); color: #fff; font-size: 17px; }
+  .chat-in button:disabled { background: #cfd5e6; cursor: default; }
+  .chat-in input:focus { outline: 2px solid #c9d3f0; border-color: #9aa9d6; }
 
   /* tiles */
   h2 { font-size: 12.5px; text-transform: uppercase; letter-spacing: 1.1px; color: var(--muted); font-weight: 600; margin: 30px 0 12px; }
@@ -147,15 +164,16 @@
           <div id="sections"></div>
         </div>
         <aside class="chat" aria-label="Ask GEMS">
-          <div class="chat-hd"><span class="spark">✦</span><div><b>Ask GEMS</b><span>AI business assistant</span></div><span class="soon">COMING SOON</span></div>
-          <div class="chat-body">
-            <div class="bubble">Hi! Soon you'll be able to ask me about leads, calls, visits, spend and admissions, and get answers straight from the live data.</div>
-            <div class="try">Try asking</div>
-            <div class="q">Which campus has the lowest connect rate this week?</div>
-            <div class="q">How many walk-ins did we get yesterday?</div>
-            <div class="q">What is our cost per enrolment by channel?</div>
+          <div class="chat-hd"><span class="spark">✦</span><div><b>Ask GEMS</b><span>AI business assistant</span></div><span class="soon">BETA</span></div>
+          <div class="chat-body" id="chatBody" aria-live="polite">
+            <div class="bubble" id="chatHello">Hi! Ask me about leads, calls, visits, spend and admissions. I answer from the same data as your dashboards, for the campuses your login can see.</div>
+            <div class="try" id="tryHd">Try asking</div>
+            <button class="q" type="button">Which campus has the lowest connect rate this week?</button>
+            <button class="q" type="button">How many walk-ins did we get yesterday?</button>
+            <button class="q" type="button">What is our cost per enrolment by channel?</button>
           </div>
-          <div class="chat-in"><input disabled placeholder="Ask anything…"><button disabled aria-label="Send">↑</button></div>
+          <form class="chat-in" id="chatForm"><input id="chatQ" maxlength="500" placeholder="Ask anything…" autocomplete="off"><button id="chatGo" aria-label="Send">↑</button></form>
+          <div class="chat-note" id="chatNote">Answers take about a minute. Read-only: it never changes the CRM.</div>
         </aside>
       </div>
     </div>
@@ -239,8 +257,10 @@
     const D = JSON.parse(await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
     let calls = false;
     try { calls = (await fetch("/gems-call-audit/p/" + u.slice(0, 16) + ".enc", { method: "HEAD", cache: "no-store" })).ok; } catch (e) {}
+    let ask = null;   // Ask GEMS: GitHub token sealed to this login (gems-team-productivity ask/seal_token.py)
+    if (entry.ask) try { ask = utf8(await crypto.subtle.decrypt({ name: "RSA-OAEP" }, pk, b64(entry.ask))); } catch (e) {}
     return { u, pk, name: inner.name, role: D.role, campuses: D.campuses || [], biz: D.biz ? D.biz.campuses || [] : null,
-      calls, admin: !!entry.admin, manager: !!entry.manager };
+      calls, admin: !!entry.admin, manager: !!entry.manager, ask };
   }
   const expired = () => { const t = +ls.get(STAMP); return !t || Date.now() - t > HOURS * 3600e3; };
   function signOut() { ls.del(SESSION); ls.del(STAMP); location.reload(); }
@@ -319,6 +339,7 @@
     $("#hello").textContent = (hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening") + (first && !/^(admin|corporate)$/i.test(first) ? ", " + first : "");
     $("#sections").replaceChildren(...sections(M));
     $("#accessBtn").hidden = !M.admin;
+    if (!preview) setupChat(M);
     if (M.admin && !preview) $("#accessBtn").onclick = () => toggleAccess();
   }
 
@@ -340,6 +361,7 @@
     const L = await (await fetch("https://raw.githubusercontent.com/gemseducationindia/gems-team-productivity/main/logins.json?t=" + Date.now(), { cache: "no-store" })).json();
     const rows = [];
     for (const [u, e] of Object.entries(L)) {
+      if (e.service) continue;   // the Ask GEMS service login: nobody signs in with it
       let name = null; try { name = await nameOf(e.meta); } catch (err) {}
       let calls = false; try { calls = (await fetch("/gems-call-audit/p/" + u.slice(0, 16) + ".enc", { method: "HEAD", cache: "no-store" })).ok; } catch (err) {}
       const all = e.campuses === "all", central = e.campuses === "central" || e.campuses === "counsellor";
@@ -355,6 +377,92 @@
       h("tbody", null, rows.map((r) => h("tr", null, h("td", null, r.name), h("td", null, r.type), h("td", null, r.camps.map((c) => h("span", { class: "tag" }, c))),
         yes(r.central), yes(r.school), yes(r.biz), yes(r.calls), yes(r.team), yes(r.users))))),
       h("p", { class: "note" }, rows.length + " logins. Add, remove or reset a login in the productivity dashboard's Users tab; this list updates by itself."));
+  }
+
+
+  // ---------- Ask GEMS: each question starts a GitHub Actions run (gems-team-productivity ask.yml) where Claude answers from the
+  // dashboard data with read-only tools, limited to this login. The question goes sealed to the Ask GEMS service key and the answer
+  // comes back sealed to this login's key, so the public run log shows neither. ----------
+  const ASK_REPO = "gemseducationindia/gems-team-productivity";
+  const ASK_PUB = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoN1htc8++RhJoDWF+scH3WSpZHekFelj3FmZlQArSwvGcosuuSXUcexZMdxvSfHb50RoTHnUcIcogcXB3vfJ33K5grKh/3DAW3INiDsDE96ja3k9HRYMXpYTihBCe+SqncCQKATbWZv8C2RLMWp3d7+2aUbSUcpzU5dEfwdLayQCsq5HD0vGFTJujG+XnbuWaBiBrBvtjFZVnmO6zn3hYQRrpayp2sAPrwR48VoKPESReANsNyRxH+hfS3tDp6Y4m9PdSEmdZuKCTME/2U+Ro5hNOWWa+GXtVP42JWOYkFhZmx5gjq3M+4xy/J6R8iiIBZuz4KOt36j0AbZzuZCvfwIDAQAB";   // Ask GEMS service login (logins.json "service": "ask-gems")
+  const chat = [];   // [{role, text}] this visit's conversation, sent along so follow-ups make sense
+  let asking = false;
+  const gh = (path, opt = {}) => fetch("https://api.github.com/repos/" + ASK_REPO + path, Object.assign({ cache: "no-store" }, opt, {
+    headers: Object.assign({ Authorization: "Bearer " + ME.ask, "X-GitHub-Api-Version": "2022-11-28" }, opt.headers || {}) }));
+  async function sealQ(obj) {
+    const pub = await crypto.subtle.importKey("spki", b64(ASK_PUB), OAEP, false, ["encrypt"]);
+    const k = crypto.getRandomValues(new Uint8Array(32)), iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await crypto.subtle.importKey("raw", k, "AES-GCM", false, ["encrypt"]);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc(JSON.stringify(obj))));
+    const w = new Uint8Array(await crypto.subtle.encrypt({ name: "RSA-OAEP" }, pub, k));
+    const all = new Uint8Array(w.length + 12 + ct.length); all.set(w); all.set(iv, w.length); all.set(ct, w.length + 12);
+    return toB64(all);
+  }
+  async function openA(b) {
+    const k = await crypto.subtle.importKey("raw", await crypto.subtle.decrypt({ name: "RSA-OAEP" }, ME.pk, b.slice(0, 256)), "AES-GCM", false, ["decrypt"]);
+    return JSON.parse(utf8(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(256, 268) }, k, b.slice(268))));
+  }
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\s][^*]*?)\*/g, "$1<i>$2</i>").replace(/`([^`]+)`/g, "<code>$1</code>");
+  function md(text) {   // the little Markdown Claude writes: paragraphs, bullets, bold, tables
+    const out = [], lines = String(text).replace(/\r/g, "").split("\n");
+    for (let i = 0; i < lines.length;) {
+      const l = lines[i];
+      if (/^\s*\|/.test(l)) {
+        const rows = []; while (i < lines.length && /^\s*\|/.test(lines[i])) rows.push(lines[i++]);
+        const cells = (r) => r.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+        const body = rows.filter((r) => !/^\s*\|?\s*:?-{2,}/.test(r)).map(cells);
+        const num = (c) => /^[-₹\d.,%\s]+(lakh|crore|L|Cr)?$/i.test(c) && /\d/.test(c);
+        const head = body.shift() || [];
+        out.push("<table><thead><tr>" + head.map((c, j) => `<th class="${body.length && body.every((r) => num(r[j] || "")) ? "num" : ""}">${inline(c)}</th>`).join("") + "</tr></thead><tbody>"
+          + body.map((r) => "<tr>" + r.map((c) => `<td class="${num(c) ? "num" : ""}">${inline(c)}</td>`).join("") + "</tr>").join("") + "</tbody></table>");
+      } else if (/^\s*[-*•]\s+/.test(l)) {
+        const items = []; while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) items.push(lines[i++].replace(/^\s*[-*•]\s+/, ""));
+        out.push("<ul>" + items.map((x) => "<li>" + inline(x) + "</li>").join("") + "</ul>");
+      } else if (/^\s*#{1,6}\s+/.test(l)) { out.push("<p><b>" + inline(l.replace(/^\s*#+\s+/, "")) + "</b></p>"); i++; }
+      else if (!l.trim()) i++;
+      else { const para = []; while (i < lines.length && lines[i].trim() && !/^\s*(\||[-*•]\s|#)/.test(lines[i])) para.push(lines[i++]); out.push("<p>" + para.map(inline).join("<br>") + "</p>"); }
+    }
+    return out.join("");
+  }
+  function bubble(cls, html) {
+    const b = h("div", { class: "bubble " + cls, html });
+    $("#chatBody").append(b); $("#chatBody").scrollTop = $("#chatBody").scrollHeight;
+    return b;
+  }
+  function setupChat(M) {
+    const on = !!M.ask;
+    $("#chatQ").disabled = $("#chatGo").disabled = !on;
+    document.querySelectorAll("#chatBody .q").forEach((b) => { b.disabled = !on; b.onclick = () => ask(b.textContent); });
+    if (!on) $("#chatNote").textContent = "Ask GEMS isn't switched on for your login yet. Ask the admin to add you.";
+    $("#chatForm").onsubmit = (e) => { e.preventDefault(); ask($("#chatQ").value); };
+  }
+  async function ask(q) {
+    q = String(q || "").trim();
+    if (!q || asking || !ME || !ME.ask) return;
+    asking = true; $("#chatQ").value = ""; $("#chatGo").disabled = true;
+    document.querySelectorAll("#chatBody .q, #tryHd").forEach((x) => x.remove());
+    bubble("me", esc(q));
+    const wait = bubble("wait", '<span class="dots"><i></i><i></i><i></i></span><span>Looking at the data… <span class="t">0:00</span></span>');
+    const t0 = Date.now(), tick = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); wait.querySelector(".t").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }, 1000);
+    try {
+      const id = hex(crypto.getRandomValues(new Uint8Array(10)));
+      const sealed = await sealQ({ q, history: chat.slice(-4).map((m) => ({ role: m.role, text: m.text.slice(0, 1500) })) });
+      const r = await gh("/actions/workflows/ask.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main", inputs: { id, u: ME.u, q: sealed } }) });
+      if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "Ask GEMS's access has expired. Tell the admin." : "Couldn't send the question (GitHub " + r.status + ").");
+      let ans = null;
+      for (let i = 0; i < 80 && !ans; i++) {   // up to about 7 minutes
+        await new Promise((res) => setTimeout(res, i < 6 ? 8000 : 5000));
+        const a = await gh(`/contents/answers/${id}.enc?ref=ask-answers&t=${Date.now()}`, { headers: { Accept: "application/vnd.github.raw" } });
+        if (a.ok) ans = await openA(new Uint8Array(await a.arrayBuffer()));
+      }
+      if (!ans) throw new Error("That took too long. Please try again.");
+      wait.remove();
+      bubble(ans.ok ? "bot" : "err", md(ans.a));
+      if (ans.ok) chat.push({ role: "user", text: q }, { role: "assistant", text: ans.a });
+    } catch (e) {
+      wait.remove(); bubble("err", esc(e.message || "Something went wrong. Please try again."));
+    } finally { clearInterval(tick); asking = false; $("#chatGo").disabled = false; $("#chatQ").focus(); }
   }
 
   // design preview only: renders sample tiles with no data and no sign-in
