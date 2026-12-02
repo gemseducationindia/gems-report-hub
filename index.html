@@ -384,7 +384,7 @@
   // dashboard data with read-only tools, limited to this login. The question goes sealed to the Ask GEMS service key and the answer
   // comes back sealed to this login's key, so the public run log shows neither. ----------
   const ASK_REPO = "gemseducationindia/gems-team-productivity";
-  const ASK_PUB = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoN1htc8++RhJoDWF+scH3WSpZHekFelj3FmZlQArSwvGcosuuSXUcexZMdxvSfHb50RoTHnUcIcogcXB3vfJ33K5grKh/3DAW3INiDsDE96ja3k9HRYMXpYTihBCe+SqncCQKATbWZv8C2RLMWp3d7+2aUbSUcpzU5dEfwdLayQCsq5HD0vGFTJujG+XnbuWaBiBrBvtjFZVnmO6zn3hYQRrpayp2sAPrwR48VoKPESReANsNyRxH+hfS3tDp6Y4m9PdSEmdZuKCTME/2U+Ro5hNOWWa+GXtVP42JWOYkFhZmx5gjq3M+4xy/J6R8iiIBZuz4KOt36j0AbZzuZCvfwIDAQAB";   // Ask GEMS service login (logins.json "service": "ask-gems")
+  const ASK_PUB = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1Ljspc5sK1es3ItJBME8kOxkwDDuPedtWwPpdq582KbD8rCZAhEZ/kVtS3gODi2eAl/Y0Ic8PkfaZZdbBxs2MmvH2c6dyehoJDBwuMJE19sgot4ChkAR0JE/09pXeRIVID+vnyelAjiD6QmShlTHLNCULbywPyMbAz4S3woFW+WtZ+maLGHnIqM07NKYIqlwPpfVhmb1Q3cCKB1YqDv0TihWJ7ItTo7DmycWwvaQlySecWXgvbup7sEEMvrisac8/fpFnhcanWjP/wppqxUB0JC0M5wM4soyTXAjbi9V1q9vApQRHq5zSIFjY/13PjAXbeHJ2RoAKI426fDyULJKNQIDAQAB";   // Ask GEMS service login (logins.json "service": "ask-gems")
   const chat = [];   // [{role, text}] this visit's conversation, sent along so follow-ups make sense
   let asking = false;
   const gh = (path, opt = {}) => fetch("https://api.github.com/repos/" + ASK_REPO + path, Object.assign({ cache: "no-store" }, opt, {
