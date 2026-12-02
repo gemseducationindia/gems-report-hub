@@ -105,20 +105,111 @@
   .chat-in button:disabled { background: #d1d5db; cursor: default; }
   .chat-note { font-size: 11.5px; color: var(--muted); margin-top: 8px; }
 
-  /* access view */
-  #access { height: 100%; display: flex; flex-direction: column; min-height: 0; }
-  #access .hero { margin-bottom: 20px; }
-  #access .lists { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; }
-  .panel { border-radius: 12px; overflow: auto; min-height: 0; padding: 0 14px 12px; }
-  .panel h2 { margin: 14px 2px 4px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th { text-align: left; font-size: 11.5px; color: var(--muted); font-weight: 500; padding: 9px 8px; white-space: nowrap; position: sticky; top: 0; z-index: 2;
-    background: #fff; box-shadow: inset 0 -1px 0 var(--line); }
-  td { padding: 8px; border-bottom: 1px solid var(--line2); vertical-align: top; }
-  td.c, th.c { text-align: center; }
-  .y { color: #16a34a; font-weight: 600; } .n { color: #d1d5db; }
-  .tag { display: inline-block; font-size: 11.5px; border-radius: 5px; padding: 1px 6px; margin: 1px 3px 1px 0; background: #f3f4f6; }
-  .note { color: var(--muted); font-size: 12.5px; margin: 12px 2px 0; }
+  /* key expiry warning (admins) */
+  #keywarn { flex: none; margin-top: 14px; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border-radius: 10px; background: #fff8e6; border: 1px solid #f1dfae; color: #6b4f0f; font-size: 13.5px; }
+  #keywarn.bad { background: #fdf0f1; border-color: #f2cfd5; color: #7a1f2e; }
+  #keywarn > div { flex: 1; } #keywarn b { font-weight: 600; }
+  .kw-dot { width: 8px; height: 8px; border-radius: 50%; background: #d39b1c; flex: none; } #keywarn.bad .kw-dot { background: #c0394f; }
+  .kw-go { border: 0; border-radius: 7px; background: var(--ink); color: #fff; padding: 6px 12px; font-size: 13px; }
+
+  /* admin console: users and keys */
+  #users { height: 100%; min-height: 0; }
+  .adm { height: 100%; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .ahead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex: none; margin-bottom: 4px; }
+  .ahead h1 { font-size: clamp(24px, 3.4vh, 30px); line-height: 1.15; margin: 2px 0 0; letter-spacing: -.025em; font-weight: 600; }
+  .ahead p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+  .seg { display: inline-flex; background: #eef0f3; border-radius: 9px; padding: 3px; gap: 2px; flex: none; }
+  .seg button { border: 0; background: none; border-radius: 7px; padding: 6px 14px; font-size: 13px; color: var(--ink2); display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+  .seg button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(17, 24, 39, .08); font-weight: 500; }
+  .seg .c { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .utools { display: flex; align-items: center; gap: 10px; flex: none; flex-wrap: wrap; }
+  .usearch { margin-left: auto; display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 0 10px; height: 34px; width: 240px; color: var(--muted); }
+  .usearch:focus-within { border-color: var(--navy); }
+  .usearch input { border: 0; outline: 0; font: inherit; font-size: 13.5px; flex: 1; min-width: 0; background: none; color: var(--ink); }
+  .ui { display: inline-grid; place-items: center; } .ui svg { width: 15px; height: 15px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: #fff; font-size: 13.5px; color: var(--ink); white-space: nowrap; }
+  .btn:hover:not(:disabled) { border-color: #c9cdd6; } .btn:disabled { opacity: .55; cursor: default; }
+  .btn.dark { background: var(--ink); border-color: var(--ink); color: #fff; } .btn.dark:hover:not(:disabled) { background: #000; }
+  .btn.sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
+  .card.list { flex: 1; min-height: 0; overflow: auto; border-radius: 12px; }
+  .card.empty { padding: 28px; color: var(--muted); border-radius: 12px; text-align: center; }
+  .utable { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .utable th { text-align: left; font-size: 11.5px; color: var(--muted); font-weight: 500; padding: 10px 14px; position: sticky; top: 0; z-index: 2; background: #fff; box-shadow: inset 0 -1px 0 var(--line); }
+  .utable td { padding: 10px 14px; border-bottom: 1px solid var(--line2); vertical-align: middle; }
+  .utable tr:last-child td { border-bottom: 0; }
+  .utable tr:hover td { background: #fcfcfd; } .utable tr.self td { background: #f8f9fc; }
+  .utable td.empty { text-align: center; color: var(--muted); padding: 28px; }
+  .who { display: flex; align-items: center; gap: 10px; min-width: 220px; }
+  .who .av { width: 30px; height: 30px; font-size: 11.5px; background: #eef0f3; color: var(--ink2); flex: none; } .who .av.adm { background: var(--ink); color: #fff; }
+  .nm { font-weight: 500; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .kd { font-size: 12px; color: var(--muted); margin-top: 1px; }
+  .tag { font-size: 10.5px; font-weight: 600; letter-spacing: .03em; border-radius: 5px; padding: 1px 6px; background: #eef0f3; color: var(--ink2); }
+  .tag.adm { background: var(--ink); color: #fff; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; max-width: 460px; }
+  .chip { font-size: 12px; font-weight: 500; border-radius: 6px; padding: 2px 8px; border: 1px solid transparent; white-space: nowrap; }
+  .chip.gms { background: #f8eef0; color: #751e2e; border-color: #ecd3d8; }
+  .chip.gse { background: #eef0f7; color: #1b2a5c; border-color: #d5dbeb; }
+  .chip.gma { background: #f8f3e7; color: #7d5f1d; border-color: #eadcb8; }
+  .chip.all { background: #eef0f3; color: var(--ink2); }
+  .pwc { white-space: nowrap; }
+  .pwv { display: inline-flex; align-items: center; gap: 4px; }
+  .pwv code { font: 500 12.5px ui-monospace, SFMono-Regular, Menlo, monospace; background: #f3f4f6; padding: 2px 6px; border-radius: 5px; user-select: all; }
+  .pwv .dots { letter-spacing: 1px; color: var(--muted); margin-right: 2px; }
+  .pwc .none { font-size: 12px; color: var(--muted); font-style: italic; }
+  .acts { text-align: right; white-space: nowrap; width: 1%; }
+  .iconbtn { width: 30px; height: 30px; border-radius: 7px; border: 1px solid transparent; background: none; display: inline-grid; place-items: center; color: var(--ink2); vertical-align: middle; }
+  .iconbtn:hover:not(:disabled) { background: #f0f1f3; } .iconbtn:disabled { opacity: .4; cursor: default; }
+  .iconbtn.sm { width: 24px; height: 24px; } .iconbtn.sm svg { width: 13px; height: 13px; }
+  .iconbtn.warn:hover:not(:disabled) { background: #fbeef0; color: #b4233a; }
+  .iconbtn.on { color: var(--navy); } .iconbtn.ghost { pointer-events: none; } .iconbtn.done { color: #16a34a; }
+  .foot { font-size: 12px; color: var(--muted); margin: 0; flex: none; }
+  .umsg { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: #ecf7ef; color: #1a5d2b; font-size: 13.5px; flex: none; }
+  .umsg > div { flex: 1; display: grid; gap: 8px; }
+  .umsg .dot { width: 20px; height: 20px; border-radius: 50%; background: #1a7f37; color: #fff; display: grid; place-items: center; flex: none; } .umsg .dot svg { width: 12px; height: 12px; }
+  .umsg.bad { background: #fdf0f1; color: #a3182f; } .umsg.bad .dot { background: #c0394f; }
+  .umsg .iconbtn { width: 24px; height: 24px; color: inherit; }
+  .creds { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .creds code { font: 600 13px ui-monospace, SFMono-Regular, Menlo, monospace; background: #fff; padding: 2px 8px; border-radius: 6px; user-select: all; }
+  .card.setup { border-radius: 12px; padding: 18px 20px; flex: none; }
+  .card.setup h3 { margin: 0 0 4px; font-size: 15px; } .card.setup p { margin: 0 0 12px; color: var(--muted); font-size: 13.5px; max-width: 720px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .row.end { justify-content: flex-end; }
+  .row input, .fld input[type=text], .fld input[type=password] { font: inherit; font-size: 14px; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; outline: 0; min-width: 0; flex: 1; }
+  .row input:focus, .fld input:focus { border-color: var(--navy); }
+  .steps { margin: 0 0 12px; padding-left: 20px; color: var(--ink2); font-size: 13.5px; display: grid; gap: 4px; }
+  .steps a { color: var(--navy); text-decoration: underline; } .steps code { font-size: 12.5px; background: #f3f4f6; padding: 1px 5px; border-radius: 4px; }
+  .lead { margin: 0; color: var(--ink2); font-size: 13.5px; max-width: 760px; flex: none; }
+  .keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; flex: none; }
+  .card.key { border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
+  .card.key.warn { border-color: #f1dfae; } .card.key.bad { border-color: #f2cfd5; }
+  .khead { display: flex; justify-content: space-between; align-items: center; gap: 10px; } .khead b { font-weight: 600; font-size: 14.5px; }
+  .card.key p { margin: 0; color: var(--muted); font-size: 13px; }
+  .kfoot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; } .muted { color: var(--muted); font-size: 12px; }
+  .pill.ok, .pill.warn, .pill.bad, .pill.unknown { height: auto; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 500; border: 0; }
+  .pill.ok { background: #ecf7ef; color: #1a5d2b; } .pill.warn { background: #fff4d6; color: #7a5a0c; } .pill.bad { background: #fdf0f1; color: #a3182f; } .pill.unknown { background: #f0f1f3; color: var(--muted); }
+  /* forms */
+  .scrim { position: fixed; inset: 0; z-index: 80; background: rgba(17, 24, 39, .28); display: grid; place-items: center; padding: 16px; }
+  .modal { width: 100%; max-width: 560px; max-height: calc(100vh - 32px); overflow-y: auto; background: #fff; border-radius: 14px; border: 1px solid var(--line); }
+  .mhead { display: flex; justify-content: space-between; gap: 12px; padding: 18px 20px 6px; } .mhead h3 { margin: 0; font-size: 16.5px; font-weight: 600; } .mhead p { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
+  .modal .merr { margin: 8px 20px 0; }
+  .mbody { padding: 10px 20px 18px; display: grid; gap: 14px; }
+  .mfoot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  .fld { display: grid; gap: 6px; } .lbl { font-size: 12.5px; font-weight: 500; color: var(--ink2); } .hint { font-size: 12px; color: var(--muted); }
+  .opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .opt { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+  .opt:has(input:checked) { border-color: var(--navy); background: #f7f8fc; }
+  .opt input { margin-top: 3px; accent-color: var(--navy); }
+  .opt b { display: block; font-size: 13.5px; font-weight: 600; } .opt small { display: block; font-size: 12px; color: var(--muted); margin-top: 1px; line-height: 1.35; }
+  .campbox { display: grid; gap: 10px; padding: 12px; background: #f7f7f8; border-radius: 10px; }
+  .camps { display: flex; flex-wrap: wrap; gap: 6px; }
+  .quick { display: flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+  .ck { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--ink2); } .ck input { accent-color: var(--navy); }
+  .chipck { cursor: pointer; position: relative; }
+  .chipck input { position: absolute; opacity: 0; pointer-events: none; }
+  .chipck span { display: inline-block; font-size: 12.5px; font-weight: 500; padding: 5px 11px; border-radius: 7px; border: 1px solid var(--line); background: #fff; color: var(--ink2); }
+  .chipck input:focus-visible + span { outline: 2px solid var(--navy); outline-offset: 2px; }
+  .chipck.gms input:checked + span { background: #751e2e; border-color: #751e2e; color: #fff; }
+  .chipck.gse input:checked + span { background: #1b2a5c; border-color: #1b2a5c; color: #fff; }
+  .chipck.gma input:checked + span { background: #a07c2c; border-color: #a07c2c; color: #fff; }
 
   /* sign-in */
   .gate { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(360px, calc(100vw - 32px)); border-radius: 14px; padding: 32px 28px 24px; text-align: center; }
@@ -136,7 +227,7 @@
   @media (max-width: 1000px), (max-height: 560px) {
     body { overflow: auto; } #app { height: auto; min-height: 100dvh; }
     #home { grid-template-columns: 1fr; height: auto; } .chat { height: 540px; }
-    #access .lists { grid-template-columns: 1fr; } .panel { max-height: 70vh; }
+    .card.list { max-height: 70vh; } .keys { grid-template-columns: 1fr; } .ahead { flex-direction: column; align-items: flex-start; } .usearch { margin-left: 0; width: 100%; }
   }
   @media (max-width: 700px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dock { grid-template-columns: 1fr; } .who, .top .t span { display: none; } }
   @media (max-width: 380px) { .grid { grid-template-columns: 1fr; } }
@@ -162,12 +253,13 @@
     <img src="logo.png" alt="GEMS">
     <div class="t"><b>GEMS Education India</b><span>Reports Hub · Data &amp; AI</span></div>
     <div class="me">
-      <button class="pill" id="accessBtn" aria-pressed="false" hidden>Who can see what</button>
+      <button class="pill" id="accessBtn" aria-pressed="false" hidden>Users</button>
       <span class="pill"><span class="av" id="av"></span><span class="who" id="who"></span></span>
       <span class="sep"></span>
       <button class="pill" id="signout">Sign out</button>
     </div>
   </header>
+  <div id="keywarn" hidden></div>
 
   <main>
     <div id="home">
@@ -191,19 +283,7 @@
       </aside>
     </div>
 
-    <div id="access" hidden>
-      <div class="hero"><div class="date">Admin</div><h1>Who can see what</h1><p>Every login and what it opens. Passwords are never shown; reset them in the dashboard's Users tab.</p></div>
-      <div class="lists">
-        <div class="panel  card"><h2>Productivity dashboard, Call audit and Team Manager</h2><div id="accessTable"><p class="note">Loading logins…</p></div></div>
-        <div class="panel  card"><h2>Marketing audit</h2><table><thead><tr><th>Login</th><th>Sees</th></tr></thead><tbody>
-          <tr><td>Admin</td><td>All campuses, plus the Users tab</td></tr>
-          <tr><td>Corporate</td><td>All campuses</td></tr>
-          <tr><td>Because</td><td><span class="tag">GMS Kochi</span><span class="tag">GMA Kochi</span></td></tr>
-          <tr><td>EchoVME</td><td><span class="tag">GMA Coimbatore</span><span class="tag">GMS Kalyan</span><span class="tag">GMS Vikhroli</span></td></tr>
-          <tr><td>Edelytics</td><td><span class="tag">GMS Gurugram</span><span class="tag">GMS Indirapuram</span><span class="tag">GSE Jodhpur</span><span class="tag">GSE Lucknow</span></td></tr>
-        </tbody></table><p class="note">The marketing audit keeps its own logins for now.</p></div>
-      </div>
-    </div>
+    <div id="users" hidden></div>
   </main>
 </div>
 
@@ -268,10 +348,12 @@
     const D = JSON.parse(await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
     let calls = false;
     try { calls = (await fetch("/gems-call-audit/p/" + u.slice(0, 16) + ".enc", { method: "HEAD", cache: "no-store" })).ok; } catch (e) {}
+    let gh = null;   // admins: the dashboards' GitHub token, used by the admin console (admin.js) to save logins
+    if (entry.admin && entry.gh) try { gh = utf8(await crypto.subtle.decrypt({ name: "RSA-OAEP" }, pk, b64(entry.gh))); } catch (e) {}
     let ask = null;   // Ask GEMS: GitHub token sealed to this login (gems-team-productivity ask/seal_token.py)
     if (entry.ask) try { ask = utf8(await crypto.subtle.decrypt({ name: "RSA-OAEP" }, pk, b64(entry.ask))); } catch (e) {}
     return { u, pk, name: inner.name, role: D.role, campuses: D.campuses || [], biz: D.biz ? D.biz.campuses || [] : null,
-      calls, admin: !!entry.admin, manager: !!entry.manager, ask };
+      calls, admin: !!entry.admin, manager: !!entry.manager, ask, gh, pkB64: entry.admin ? inner.pk : null };
   }
   const expired = () => { const t = +ls.get(STAMP); return !t || Date.now() - t > HOURS * 3600e3; };
   function signOut() { ls.del(SESSION); ls.del(STAMP); location.reload(); }
@@ -354,45 +436,26 @@
     $("#sections").replaceChildren(...sections(M));
     $("#accessBtn").hidden = !M.admin;
     if (!preview) setupChat(M);
-    if (M.admin && !preview) $("#accessBtn").onclick = () => toggleAccess();
+    if (M.admin && !preview) loadAdmin(M);
   }
 
-  // ---------- admin: who can see what (names only, never passwords) ----------
-  let accessLoaded = false;
-  async function toggleAccess() {
-    const on = $("#access").hidden;
-    $("#access").hidden = !on; $("#home").hidden = on; $("#accessBtn").setAttribute("aria-pressed", String(on));
-    $("#accessBtn").textContent = on ? "Back to reports" : "Who can see what";
-    if (on && !accessLoaded) { accessLoaded = true; try { await loadAccess(); } catch (e) { accessLoaded = false; $("#accessTable").replaceChildren(h("p", { class: "note" }, "Couldn't load the logins just now. Try again in a minute.")); } }
+  // ---------- admin console (admin.js, loaded for admins only): users for every report, and the Ask GEMS keys ----------
+  function showAdmin(on) {
+    $("#users").hidden = !on; $("#home").hidden = on; $("#accessBtn").setAttribute("aria-pressed", String(on));
+    $("#accessBtn").textContent = on ? "Back to reports" : "Users";
   }
-  async function nameOf(meta) {
-    if (!meta || !meta.w || !meta.w[ME.u]) return null;
-    const k = new Uint8Array(await crypto.subtle.decrypt({ name: "RSA-OAEP" }, ME.pk, b64(meta.w[ME.u])));
-    const c = b64(meta.c), key = await crypto.subtle.importKey("raw", k, "AES-GCM", false, ["decrypt"]);
-    return JSON.parse(utf8(await crypto.subtle.decrypt({ name: "AES-GCM", iv: c.slice(0, 12) }, key, c.slice(12)))).name;
+  function loadAdmin(M) {
+    window.GEMSHUB = { h, ME: M, b64, toB64, ASK_PUB, showAdmin,
+      setSessionKey: (k) => { let s = null; try { s = JSON.parse(ls.get(SESSION)); } catch (e) {} if (s && s.u === M.u) ls.set(SESSION, JSON.stringify({ u: s.u, k })); } };
+    const sc = document.createElement("script");
+    sc.src = "admin.js?v=" + Date.now();
+    sc.onload = () => {
+      GEMS_ADMIN.attach($("#users"));
+      $("#accessBtn").onclick = () => { if ($("#users").hidden) GEMS_ADMIN.open(); else showAdmin(false); };
+      GEMS_ADMIN.banner($("#keywarn"));
+    };
+    document.head.append(sc);
   }
-  async function loadAccess() {
-    const L = await (await fetch("https://raw.githubusercontent.com/gemseducationindia/gems-team-productivity/main/logins.json?t=" + Date.now(), { cache: "no-store" })).json();
-    const rows = [];
-    for (const [u, e] of Object.entries(L)) {
-      if (e.service) continue;   // the Ask GEMS service login: nobody signs in with it
-      let name = null; try { name = await nameOf(e.meta); } catch (err) {}
-      let calls = false; try { calls = (await fetch("/gems-call-audit/p/" + u.slice(0, 16) + ".enc", { method: "HEAD", cache: "no-store" })).ok; } catch (err) {}
-      const all = e.campuses === "all", central = e.campuses === "central" || e.campuses === "counsellor";
-      rows.push({ name: name || "(name hidden)", type: e.admin ? "Admin" : e.manager ? "Team manager" : all ? "Corporate" : central ? "Central desk" : "Campus",
-        camps: Array.isArray(e.campuses) ? e.campuses.slice().sort(byName).map(short) : all ? ["All campuses"] : ["Central desk"],
-        central: all || central, school: Array.isArray(e.campuses) || all, biz: !!e.business || (all && !central), calls, team: !!(e.admin || e.manager), users: !!e.admin });
-    }
-    const order = { Admin: 0, Corporate: 1, "Central desk": 2, "Team manager": 3, Campus: 4 };
-    rows.sort((a, b) => order[a.type] - order[b.type] || a.name.localeCompare(b.name));
-    const yes = (v) => h("td", { class: "c " + (v ? "y" : "n") }, v ? "✓" : "–");
-    $("#accessTable").replaceChildren(h("table", null,
-      h("thead", null, h("tr", null, ["Login", "Type", "Campuses"].map((t) => h("th", null, t)), ["Central desk", "School calling", "Business", "Call audit", "Team Manager", "Users tab"].map((t) => h("th", { class: "c" }, t)))),
-      h("tbody", null, rows.map((r) => h("tr", null, h("td", null, r.name), h("td", null, r.type), h("td", null, r.camps.map((c) => h("span", { class: "tag" }, c))),
-        yes(r.central), yes(r.school), yes(r.biz), yes(r.calls), yes(r.team), yes(r.users))))),
-      h("p", { class: "note" }, rows.length + " logins. Add, remove or reset a login in the productivity dashboard's Users tab; this list updates by itself."));
-  }
-
 
   // ---------- Ask GEMS: each question starts a GitHub Actions run (gems-team-productivity ask.yml) where Claude answers from the
   // dashboard data with read-only tools, limited to this login. The question goes sealed to the Ask GEMS service key and the answer
