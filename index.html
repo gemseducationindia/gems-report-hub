@@ -229,6 +229,7 @@
     #home { grid-template-columns: 1fr; height: auto; } .chat { height: 540px; }
     .card.list { max-height: 70vh; } .keys { grid-template-columns: 1fr; } .ahead { flex-direction: column; align-items: flex-start; } .usearch { margin-left: 0; width: 100%; }
   }
+  .grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   @media (max-width: 700px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dock { grid-template-columns: 1fr; } .who, .top .t span { display: none; } }
   @media (max-width: 380px) { .grid { grid-template-columns: 1fr; } }
 </style>
@@ -386,6 +387,7 @@
     book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21V5"/>',
     cap: '<path d="M2 9l10-5 10 5-10 5zM6 11v5c3 2.5 9 2.5 12 0v-5"/>',
     file: '<path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/>',
   };
   const icon = (name, g) => h("div", { class: "ic", style: `background:${g[1]};color:${g[0]}`,
     html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[name]}</svg>` });
@@ -413,6 +415,7 @@
       M.biz && tile({ title: "Business", text: "Billing, walk-ins, funnel, targets", href: dash({ tab: "business" }), ic: "rupee", g: G.gold }),
       M.calls && tile({ title: "Call audit", text: "Call scores and parents' voice", href: dash({ tab: "calls" }), ic: "head", g: G.teal }),
       all && tile({ title: "Marketing audit", text: "Spend to enrolment by channel", href: "/gems-marketing-audit/", ic: "chart", g: G.violet }),
+      all && tile({ title: "Marketing creatives", text: "Every ad with its results", href: "/gems-marketing-audit/creatives/", ic: "image", g: G.blue }),
       (M.admin || M.manager) && tile({ title: "Central Team Manager", text: "Agents on or off for new leads", href: "/team-manager/", ic: "team", g: G.slate }),
     ].filter(Boolean);
     const learn = [
@@ -421,6 +424,7 @@
       app({ title: "Campus fact files", text: "Fees and facilities", href: "/gems-counsellor-training/campus-fact-files/", ic: "file", g: G.maroon }),
     ];
     const grid = h("div", { class: "grid" }, main);
+    if (main.length > 6) grid.classList.add("four");   // seven or more reports: two rows of four, so the page still fits one screen
     if (main.length < 5) grid.style.gridTemplateColumns = `repeat(${main.length === 4 ? 2 : main.length || 1}, minmax(0, 1fr))`;
     return [h("h2", null, "Reports"), grid, h("div", { class: "dock-wrap" }, h("h2", null, "Training and reference"), h("div", { class: "dock" }, learn))];
   }
