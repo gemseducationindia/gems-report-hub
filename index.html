@@ -354,10 +354,34 @@
     let ask = null;   // Ask GEMS: GitHub token sealed to this login (gems-team-productivity ask/seal_token.py)
     if (entry.ask) try { ask = utf8(await crypto.subtle.decrypt({ name: "RSA-OAEP" }, pk, b64(entry.ask))); } catch (e) {}
     return { u, pk, name: inner.name, role: D.role, campuses: D.campuses || [], biz: D.biz ? D.biz.campuses || [] : null,
-      calls, admin: !!entry.admin, manager: !!entry.manager, ask, gh, pkB64: entry.admin ? inner.pk : null };
+      calls, admin: !!entry.admin, manager: !!entry.manager, ask, gh, pkB64: entry.admin ? inner.pk : null, mkt: await mktLink(u, pk) };
+  }
+  // ---------- marketing audit + Marketing creatives: every hub login has a linked marketing login for its own campuses
+  // (gems-marketing-audit hub_sync.py). Its session key is sealed to this login in /gems-marketing-audit/hub.json; putting it in the
+  // marketing audit's session (same site) opens both pages signed in. ----------
+  const MKT_SESSION = "gems-audit-session";
+  async function mktLink(u, pk) {
+    try {
+      const r = await fetch("/gems-marketing-audit/hub.json?t=" + Date.now(), { cache: "no-store" });
+      if (!r.ok) return null;
+      const s = (await r.json())[u];
+      return s ? JSON.parse(utf8(await crypto.subtle.decrypt({ name: "RSA-OAEP" }, pk, b64(s)))) : null;
+    } catch (e) { return null; }
+  }
+  const mktNow = () => { try { return JSON.parse(ls.get(MKT_SESSION)) || null; } catch (e) { return null; } };
+  let mktKeep = null;   // admins already signed in to the marketing audit as its own Admin (its Users tab) keep that session
+  async function mktCheck(M) {
+    mktKeep = null; const s = mktNow();
+    if (!M.admin || !s || !s.u || (M.mkt && s.u === M.mkt.u)) return;
+    try { const idx = await (await fetch("/gems-marketing-audit/users.json?t=" + Date.now(), { cache: "no-store" })).json(); if (idx[s.u] && idx[s.u].admin) mktKeep = s.u; } catch (e) {}
+  }
+  function mktSignIn(M) {
+    if (!M.mkt || !M.mkt.u) return;
+    const s = mktNow(); if (mktKeep && s && s.u === mktKeep) return;
+    ls.set(MKT_SESSION, JSON.stringify({ u: M.mkt.u, k: M.mkt.k, name: M.name }));
   }
   const expired = () => { const t = +ls.get(STAMP); return !t || Date.now() - t > HOURS * 3600e3; };
-  function signOut() { ls.del(SESSION); ls.del(STAMP); location.reload(); }
+  function signOut() { const s = mktNow(); if (ME && ME.mkt && s && s.u === ME.mkt.u) ls.del(MKT_SESSION); ls.del(SESSION); ls.del(STAMP); location.reload(); }
   function showGate() { $("#gate").hidden = false; $("#app").hidden = true; $("#user").focus(); }
 
   $("#gate").addEventListener("submit", async (e) => {
@@ -398,8 +422,8 @@
   const G = { navy: ["#1b2a5c", "#eef0f6"], maroon: ["#751e2e", "#f7eef0"], gold: ["#8a6a22", "#f7f2e6"], teal: ["#1f6f8b", "#eaf3f6"],
     violet: ["#4b3a9a", "#f0eef8"], slate: ["#3c4766", "#f0f1f4"], green: ["#1d7f4a", "#ebf5ef"], blue: ["#1f5fbf", "#ebf1fa"] };
 
-  function tile({ title, text, href, ic, g }) {
-    return h("a", Object.assign({ class: "tile card" }, go(href)),
+  function tile({ title, text, href, ic, g, on }) {
+    return h("a", Object.assign({ class: "tile card", onclick: on }, go(href)),
       h("div", { class: "row" }, icon(ic, g), h("span", { class: "go-arrow", "aria-hidden": "true" }, "↗")),
       h("div", null, h("h3", null, title), h("p", null, text)));
   }
@@ -409,13 +433,14 @@
     const all = M.admin || M.role === "corporate";
     const central = all || M.role === "central" || M.role === "counsellor";
     const school = M.admin || (M.role !== "central" && M.role !== "counsellor");
+    const mkt = all || !!M.mkt, mktIn = () => mktSignIn(M);   // marketing: every login with campuses, limited to them
     const main = [
       central && tile({ title: "Central desk", text: "Central team calls and visits", href: dash({ tab: "central" }), ic: "phone", g: G.navy }),
       school && tile({ title: "School calling", text: "Campus team calls and visits", href: dash({ tab: "school" }), ic: "school", g: G.maroon }),
       M.biz && tile({ title: "Business", text: "Billing, walk-ins, funnel, targets", href: dash({ tab: "business" }), ic: "rupee", g: G.gold }),
       M.calls && tile({ title: "Call audit", text: "Call scores and parents' voice", href: dash({ tab: "calls" }), ic: "head", g: G.teal }),
-      all && tile({ title: "Marketing audit", text: "Spend to enrolment by channel", href: "/gems-marketing-audit/", ic: "chart", g: G.violet }),
-      all && tile({ title: "Marketing creatives", text: "Every ad with its results", href: "/gems-marketing-audit/creatives/", ic: "image", g: G.blue }),
+      mkt && tile({ title: "Marketing audit", text: "Spend to enrolment by channel", href: "/gems-marketing-audit/", ic: "chart", g: G.violet, on: mktIn }),
+      mkt && tile({ title: "Marketing creatives", text: "Every ad with its results", href: "/gems-marketing-audit/creatives/", ic: "image", g: G.blue, on: mktIn }),
       (M.admin || M.manager) && tile({ title: "Central Team Manager", text: "Agents on or off for new leads", href: "/team-manager/", ic: "team", g: G.slate }),
     ].filter(Boolean);
     const learn = [
@@ -438,7 +463,7 @@
     $("#hello").textContent = (hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening") + (first && !/^(admin|corporate)$/i.test(first) ? ", " + first : "");
     $("#sections").replaceChildren(...sections(M));
     $("#accessBtn").hidden = !M.admin;
-    if (!preview) setupChat(M);
+    if (!preview) { setupChat(M); mktCheck(M).then(() => mktSignIn(M)); }
     if (M.admin && !preview) loadAdmin(M);
   }
 
