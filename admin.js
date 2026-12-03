@@ -1,4 +1,4 @@
-// Reports Hub admin console (Admin logins only): user management for every report, and the Ask GEMS keys.
+// Reports Hub admin console (Admin logins only): user management for every report, and the Ask GEMS AI keys.
 //
 // Two login stores, same format (logins.py in each repo): each login has an RSA key pair; its private key is sealed with the
 // password (PBKDF2 600k + AES-GCM); "meta" holds the login's name, private key and password sealed to every admin, so an admin
@@ -7,7 +7,7 @@
 //   - Dashboards (gems-team-productivity): productivity dashboard, Call audit, Central Team Manager, this hub.
 //   - Marketing audit (gems-marketing-audit): its own logins. The hub links to it once: the marketing Admin's key is sealed to
 //     the hub admins in gems-team-productivity hub/links.json, so after that no second sign-in is needed.
-// Ask GEMS keys: expiry dates in gems-team-productivity ask/status.json, renewed through the ask-admin.yml run (ask/admin.mjs),
+// Ask GEMS AI keys: expiry dates in gems-team-productivity ask/status.json, renewed through the ask-admin.yml run (ask/admin.mjs),
 // which needs a proof (ask/admin-proof.json) only an admin can open, so other logins can't swap keys.
 (() => {
   "use strict";
@@ -109,7 +109,7 @@
     const c = b64(meta.c), key = await crypto.subtle.importKey("raw", k, "AES-GCM", false, ["decrypt"]);
     return JSON.parse(utf8(await crypto.subtle.decrypt({ name: "AES-GCM", iv: c.slice(0, 12) }, key, c.slice(12))));
   }
-  async function sealTo(pubB64, text) {   // RSA-OAEP(AES key) + IV + AES-GCM(text), as Ask GEMS uses
+  async function sealTo(pubB64, text) {   // RSA-OAEP(AES key) + IV + AES-GCM(text), as Ask GEMS AI uses
     const pub = await crypto.subtle.importKey("spki", b64(pubB64), OAEP, false, ["encrypt"]);
     const k = rand(32), iv = rand(12), key = await crypto.subtle.importKey("raw", k, "AES-GCM", false, ["encrypt"]);
     const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc(text)));
@@ -200,7 +200,7 @@
       if (L[u]) throw new Error(`There is already a login called ${name}`);
       L[u] = Object.assign({ campuses: sc.campuses, pub: kp.pub, file: "d-" + u.slice(0, 16) + ".enc", meta: await sealMeta(adminsOf(L), { name, pk: kp.pk, pw: pass }) }, sealed.fields,
         sc.business ? { business: true } : {}, sc.manager ? { manager: true } : {},
-        S.id === "prod" && X.ME.ask ? { ask: await wrapFor(kp.pub, enc(X.ME.ask)) } : {});   // Ask GEMS works for them straight away
+        S.id === "prod" && X.ME.ask ? { ask: await wrapFor(kp.pub, enc(X.ME.ask)) } : {});   // Ask GEMS AI works for them straight away
     }, "Add login");
     A.names[u] = name; A.keys[u] = kp.pk; A.pw[u] = pass;
     const ok = await startRefresh(S);
@@ -257,7 +257,7 @@
   }
   async function setAdmin(S, u, on) {
     const A = K[S.id], name = A.names[u] || "this login";
-    if (on && !confirm(`Make ${name} an admin? They will be able to add, change and remove every login${S.id === "prod" ? " and renew the Ask GEMS keys" : ""}.`)) return;
+    if (on && !confirm(`Make ${name} an admin? They will be able to add, change and remove every login${S.id === "prod" ? " and renew the Ask GEMS AI keys" : ""}.`)) return;
     await run(async () => {
       let L = await saveLogins(S, async (L) => {
         const e = L[u]; if (!e) throw new Error("That login was removed");
@@ -270,7 +270,7 @@
           for (const x of Object.values(L)) if (x.meta && x.meta.w) delete x.meta.w[u];
         }
       }, on ? "Make a login an admin" : "Remove admin rights");
-      if (S.id === "prod") {   // the marketing link and the Ask GEMS admin proof follow the hub admins
+      if (S.id === "prod") {   // the marketing link and the Ask GEMS AI admin proof follow the hub admins
         const P = K.prod, e = L[u];
         await saveJSON(S, "hub/links.json", async (J) => {
           if (!J.mkt) return false;
@@ -278,7 +278,7 @@
         }, "Reports Hub: marketing link follows the admins");
         await saveJSON(S, "ask/admin-proof.json", async (J) => {
           if (on) { if (J[P.u]) J[u] = await sealTo(e.pub, await openSealed(P.pk, J[P.u])); } else delete J[u];
-        }, "Ask GEMS: admin proof follows the admins");
+        }, "Ask GEMS AI: admin proof follows the admins");
       }
       if (!on) await patchPublished(S, (idx) => { if (idx[u]) { delete idx[u].admin; delete idx[u].gh; } });
       const ok = await startRefresh(S);
@@ -298,7 +298,7 @@
     if (S.id === "prod") X.ME.gh = tok;
   }
 
-  // ---------- Ask GEMS keys ----------
+  // ---------- Ask GEMS AI keys ----------
   async function readStatus() {
     const r = await fetch(`https://api.github.com/repos/${PROD}/contents/ask/status.json?ref=main&t=${Date.now()}`,
       { cache: "no-store", headers: { Authorization: "Bearer " + (X.ME.gh || X.ME.ask), Accept: "application/vnd.github.raw" } });
@@ -312,7 +312,7 @@
     if (!J[X.ME.u]) throw new Error("Your login isn't set up to renew keys yet. Make it an admin again from another admin login.");
     return openSealed(X.ME.pk, J[X.ME.u]);
   }
-  // starts ask-admin.yml with a request sealed to the Ask GEMS service key, and waits for its result
+  // starts ask-admin.yml with a request sealed to the Ask GEMS AI service key, and waits for its result
   async function keyRun(req, tok, wait = true) {
     const id = hex(rand(10));
     const p = await sealTo(X.ASK_PUB, JSON.stringify(Object.assign({ proof: await proof() }, req)));
@@ -335,8 +335,8 @@
     return t;
   }
   const KEYS = [
-    { k: "claude", title: "Ask GEMS: Claude sign-in", what: "Lets Ask GEMS answer, on your Claude plan." },
-    { k: "pat", title: "Ask GEMS: GitHub token", what: "Lets every login send questions to Ask GEMS." },
+    { k: "claude", title: "Ask GEMS AI: Claude sign-in", what: "Lets Ask GEMS AI answer, on your Claude plan." },
+    { k: "pat", title: "Ask GEMS AI: GitHub token", what: "Lets every login send questions to Ask GEMS AI." },
     { k: "gh", title: "Dashboards: admin GitHub token", what: "Saves dashboard logins (this page and the dashboard's Users tab)." },
     { k: "ghm", title: "Marketing audit: admin GitHub token", what: "Saves marketing audit logins." },
   ];
@@ -582,17 +582,17 @@
       h("div", { class: "keys" }, cards),
       h("div", { class: "row end" }, h("button", { class: "btn", disabled: V.busy, onclick: () => run(async () => { await keyRun(Object.assign({ kind: "status" }, await tokensNow())); V.msg = "Expiry dates checked."; }) }, "Check all dates now"))];
     const R = V.view.startsWith("renew-") ? V.view.slice(6) : null;
-    if (R === "claude") out.push(modal("Renew the Claude sign-in", "Ask GEMS answers on your Claude plan with this sign-in", [
+    if (R === "claude") out.push(modal("Renew the Claude sign-in", "Ask GEMS AI answers on your Claude plan with this sign-in", [
       h("ol", { class: "steps" }, h("li", null, "On your Mac, open Terminal and run ", h("code", null, "claude setup-token"), "."), h("li", null, "Sign in to Claude in the browser window that opens and approve."),
         h("li", null, "Copy the token it prints (it starts with sk-ant-) and paste it below.")),
       h("label", { class: "fld" }, h("span", { class: "lbl" }, "Claude token"), h("input", { type: "password", name: "tok", autocomplete: "off", spellcheck: "false", placeholder: "sk-ant-…" })),
       h("small", { class: "hint" }, "It is sent encrypted, checked with Claude, and only then replaces the old one. This takes about a minute.")],
-      async (f) => { await keyRun({ kind: "update", claude: f.querySelector("[name=tok]").value.trim() }); V.view = "list"; V.msg = "Claude sign-in renewed. Ask GEMS uses it from now on."; }, "Renew"));
-    if (R === "pat") out.push(modal("Renew the Ask GEMS GitHub token", "Every login uses this to send questions", [
+      async (f) => { await keyRun({ kind: "update", claude: f.querySelector("[name=tok]").value.trim() }); V.view = "list"; V.msg = "Claude sign-in renewed. Ask GEMS AI uses it from now on."; }, "Renew"));
+    if (R === "pat") out.push(modal("Renew the Ask GEMS AI GitHub token", "Every login uses this to send questions", [
       tokenSteps("gems-team-productivity", "Actions: Read and write. Contents: Read-only"),
       h("label", { class: "fld" }, h("span", { class: "lbl" }, "GitHub token"), h("input", { type: "password", name: "tok", autocomplete: "off", spellcheck: "false", placeholder: "github_pat_…" })),
       h("small", { class: "hint" }, "It is checked, then sealed to every login. Everyone has it within about two minutes.")],
-      async (f) => { const t = f.querySelector("[name=tok]").value.trim(); await keyRun(Object.assign(await tokensNow(), { kind: "update", pat: t }), t); X.ME.ask = t; V.view = "list"; V.msg = "Ask GEMS GitHub token renewed for every login."; }, "Renew"));
+      async (f) => { const t = f.querySelector("[name=tok]").value.trim(); await keyRun(Object.assign(await tokensNow(), { kind: "update", pat: t }), t); X.ME.ask = t; V.view = "list"; V.msg = "Ask GEMS AI GitHub token renewed for every login."; }, "Renew"));
     if (R === "gh" || R === "ghm") {
       const S = STORES[R === "gh" ? "prod" : "mkt"];
       out.push(modal("Renew the " + S.title.toLowerCase() + " admin token", "Saves " + S.title.toLowerCase() + " logins", [
@@ -614,7 +614,7 @@
     const tabs = [["prod", "Dashboards"], ["mkt", "Marketing audit"], ["keys", "Keys"]];
     const head = h("div", { class: "ahead" },
       h("div", null, h("div", { class: "date" }, "Admin"), h("h1", null, V.tab === "keys" ? "Keys" : "Users"),
-        h("p", null, V.tab === "keys" ? "The keys that keep Ask GEMS and user management working." : "Add people, choose what they see, and set or look up their passwords.")),
+        h("p", null, V.tab === "keys" ? "The keys that keep Ask GEMS AI and user management working." : "Add people, choose what they see, and set or look up their passwords.")),
       h("div", { class: "seg" }, tabs.map(([k, label]) => h("button", { class: V.tab === k ? "on" : "", onclick: () => { if (V.busy) return; V.tab = k; V.view = "list"; V.msg = null; V.newPass = null; render(); } }, label))));
     const parts = [head];
     const m = msgBar(); if (m) parts.push(m);

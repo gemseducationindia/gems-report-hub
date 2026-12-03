@@ -64,7 +64,7 @@
   .app b { display: block; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .app span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-  /* Ask GEMS */
+  /* Ask GEMS AI */
   .chat { min-height: 0; border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; }
   .chat-hd { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); flex: none; }
   .chat-hd b { display: block; font-size: 14.5px; font-weight: 600; }
@@ -268,8 +268,8 @@
         <div class="hero"><div class="date" id="today"></div><h1 id="hello">Good morning</h1><p>Your reports. Each opens in a new tab, signed in.</p></div>
         <div id="sections" style="display:contents"></div>
       </div>
-      <aside class="chat  card" aria-label="Ask GEMS">
-        <div class="chat-hd"><span class="orb">✦</span><div><b>Ask GEMS</b><span class="sub"><span class="live"></span>AI business assistant</span></div><span class="beta">BETA</span></div>
+      <aside class="chat  card" aria-label="Ask GEMS AI">
+        <div class="chat-hd"><span class="orb">✦</span><div><b>Ask GEMS AI</b><span class="sub"><span class="live"></span>AI business assistant</span></div><span class="beta">BETA</span></div>
         <div class="chat-body" id="chatBody" aria-live="polite">
           <div class="welcome" id="chatHello"><b>How can I help?</b><p>Ask about leads, calls, visits, spend and admissions. Same data as your dashboards, for the campuses you can see.</p></div>
           <div class="try" id="tryHd">Try asking</div>
@@ -351,7 +351,7 @@
     try { calls = (await fetch("/gems-call-audit/p/" + u.slice(0, 16) + ".enc", { method: "HEAD", cache: "no-store" })).ok; } catch (e) {}
     let gh = null;   // admins: the dashboards' GitHub token, used by the admin console (admin.js) to save logins
     if (entry.admin && entry.gh) try { gh = utf8(await crypto.subtle.decrypt({ name: "RSA-OAEP" }, pk, b64(entry.gh))); } catch (e) {}
-    let ask = null;   // Ask GEMS: GitHub token sealed to this login (gems-team-productivity ask/seal_token.py)
+    let ask = null;   // Ask GEMS AI: GitHub token sealed to this login (gems-team-productivity ask/seal_token.py)
     if (entry.ask) try { ask = utf8(await crypto.subtle.decrypt({ name: "RSA-OAEP" }, pk, b64(entry.ask))); } catch (e) {}
     return { u, pk, name: inner.name, role: D.role, campuses: D.campuses || [], biz: D.biz ? D.biz.campuses || [] : null,
       calls, admin: !!entry.admin, manager: !!entry.manager, ask, gh, pkB64: entry.admin ? inner.pk : null, mkt: await mktLink(u, pk) };
@@ -467,7 +467,7 @@
     if (M.admin && !preview) loadAdmin(M);
   }
 
-  // ---------- admin console (admin.js, loaded for admins only): users for every report, and the Ask GEMS keys ----------
+  // ---------- admin console (admin.js, loaded for admins only): users for every report, and the Ask GEMS AI keys ----------
   function showAdmin(on) {
     $("#users").hidden = !on; $("#home").hidden = on; $("#accessBtn").setAttribute("aria-pressed", String(on));
     $("#accessBtn").textContent = on ? "Back to reports" : "Users";
@@ -485,11 +485,11 @@
     document.head.append(sc);
   }
 
-  // ---------- Ask GEMS: each question starts a GitHub Actions run (gems-team-productivity ask.yml) where Claude answers from the
-  // dashboard data with read-only tools, limited to this login. The question goes sealed to the Ask GEMS service key and the answer
+  // ---------- Ask GEMS AI: each question starts a GitHub Actions run (gems-team-productivity ask.yml) where Claude answers from the
+  // dashboard data with read-only tools, limited to this login. The question goes sealed to the Ask GEMS AI service key and the answer
   // comes back sealed to this login's key, so the public run log shows neither. ----------
   const ASK_REPO = "gemseducationindia/gems-team-productivity";
-  const ASK_PUB = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1Ljspc5sK1es3ItJBME8kOxkwDDuPedtWwPpdq582KbD8rCZAhEZ/kVtS3gODi2eAl/Y0Ic8PkfaZZdbBxs2MmvH2c6dyehoJDBwuMJE19sgot4ChkAR0JE/09pXeRIVID+vnyelAjiD6QmShlTHLNCULbywPyMbAz4S3woFW+WtZ+maLGHnIqM07NKYIqlwPpfVhmb1Q3cCKB1YqDv0TihWJ7ItTo7DmycWwvaQlySecWXgvbup7sEEMvrisac8/fpFnhcanWjP/wppqxUB0JC0M5wM4soyTXAjbi9V1q9vApQRHq5zSIFjY/13PjAXbeHJ2RoAKI426fDyULJKNQIDAQAB";   // Ask GEMS service login (logins.json "service": "ask-gems")
+  const ASK_PUB = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1Ljspc5sK1es3ItJBME8kOxkwDDuPedtWwPpdq582KbD8rCZAhEZ/kVtS3gODi2eAl/Y0Ic8PkfaZZdbBxs2MmvH2c6dyehoJDBwuMJE19sgot4ChkAR0JE/09pXeRIVID+vnyelAjiD6QmShlTHLNCULbywPyMbAz4S3woFW+WtZ+maLGHnIqM07NKYIqlwPpfVhmb1Q3cCKB1YqDv0TihWJ7ItTo7DmycWwvaQlySecWXgvbup7sEEMvrisac8/fpFnhcanWjP/wppqxUB0JC0M5wM4soyTXAjbi9V1q9vApQRHq5zSIFjY/13PjAXbeHJ2RoAKI426fDyULJKNQIDAQAB";   // Ask GEMS AI service login (logins.json "service": "ask-gems")
   const chat = [];   // [{role, text}] this visit's conversation, sent along so follow-ups make sense
   let asking = false;
   const gh = (path, opt = {}) => fetch("https://api.github.com/repos/" + ASK_REPO + path, Object.assign({ cache: "no-store" }, opt, {
@@ -539,7 +539,7 @@
     const on = !!M.ask;
     $("#chatQ").disabled = $("#chatGo").disabled = !on;
     document.querySelectorAll("#chatBody .q").forEach((b) => { b.disabled = !on; b.onclick = () => ask(b.textContent); });
-    if (!on) $("#chatNote").textContent = "Ask GEMS isn't switched on for your login yet. Ask the admin to add you.";
+    if (!on) $("#chatNote").textContent = "Ask GEMS AI isn't switched on for your login yet. Ask the admin to add you.";
     $("#chatForm").onsubmit = (e) => { e.preventDefault(); ask($("#chatQ").value); };
   }
   async function ask(q) {
@@ -554,7 +554,7 @@
       const id = hex(crypto.getRandomValues(new Uint8Array(10)));
       const sealed = await sealQ({ q, history: chat.slice(-4).map((m) => ({ role: m.role, text: m.text.slice(0, 1500) })) });
       const r = await gh("/actions/workflows/ask.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main", inputs: { id, u: ME.u, q: sealed } }) });
-      if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "Ask GEMS's access has expired. Tell the admin." : "Couldn't send the question (GitHub " + r.status + ").");
+      if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "Ask GEMS AI's access has expired. Tell the admin." : "Couldn't send the question (GitHub " + r.status + ").");
       let ans = null;
       for (let i = 0; i < 80 && !ans; i++) {   // up to about 7 minutes
         await new Promise((res) => setTimeout(res, i < 6 ? 8000 : 5000));
