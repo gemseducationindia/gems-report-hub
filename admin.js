@@ -482,7 +482,7 @@
       if (!V.loading[S.id]) { V.loading[S.id] = true; load(S).then(() => { V.loading[S.id] = false; render(); }, (e) => { V.loading[S.id] = false; V.msg = "Couldn't load the logins: " + e.message; V.bad = true; render(); }); }
       return [h("div", { class: "card empty" }, "Loading logins…")];
     }
-    const all = Object.entries(A.logins).filter(([, e]) => !e.service).map(([u, e]) => ({ u, e, name: A.names[u] || "(name not recorded)", kind: kindOf(S, e) }));
+    const all = Object.entries(A.logins).filter(([, e]) => !e.service && !e.hub).map(([u, e]) => ({ u, e, name: A.names[u] || "(name not recorded)", kind: kindOf(S, e) }));
     const n = (fn) => all.filter(fn).length;
     const FILTERS = S.id === "mkt" ? [["all", "All", all.length], ["admin", "Admins", n((r) => r.e.admin)], ["everything", "All campuses", n((r) => r.kind === "all")], ["school", "Chosen campuses", n((r) => r.kind === "school")]]
       : [["all", "All", all.length], ["admin", "Admins", n((r) => r.e.admin)], ["everything", "Everything", n((r) => r.kind === "all")], ["school", "Campus", n((r) => r.kind === "school")],
@@ -525,7 +525,7 @@
     out.push(h("div", { class: "card list" }, h("table", { class: "utable" },
       h("thead", null, h("tr", null, h("th", null, "User"), h("th", null, "Campuses"), h("th", null, "Password"), h("th", { class: "acts" }, ""))),
       h("tbody", null, body.length ? body : h("tr", null, h("td", { colspan: 4, class: "empty" }, "No users match."))))));
-    out.push(h("p", { class: "foot" }, `${rows.length === all.length ? all.length : rows.length + " of " + all.length} logins · ${S.what}. Usernames aren't case sensitive. New users and access changes go live ${S.live}; new passwords and removals straight away.`));
+    out.push(h("p", { class: "foot" }, `${rows.length === all.length ? all.length : rows.length + " of " + all.length} logins · ${S.what}. Usernames aren't case sensitive. New users and access changes go live ${S.live}; new passwords and removals straight away.${S.id === "mkt" ? " Everyone on the Dashboards list also gets the marketing audit and Marketing creatives for their own campuses, opened from this hub (synced with the nightly marketing refresh), so they don't need a login here." : ""}`));
     if (A.gh && V.view === "add") out.push(modal("Add a user", S.title + " · they sign in with this username and password", [
       h("label", { class: "fld" }, h("span", { class: "lbl" }, "Username"), h("input", { type: "text", name: "uname", autocomplete: "off", autocapitalize: "none", spellcheck: "false", placeholder: "e.g. name@gemsedu.in" })),
       passField(""), scopeFields(S, null)], (f) => addUser(S, f), "Add user"));
