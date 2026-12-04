@@ -625,16 +625,62 @@
     return out;
   }
 
+  // ---------- GEMS Pulse questions: what people ask, and which ones still need the full AI (gems-team-productivity ask/log.mjs) ----------
+  const P = { rows: null, loading: false, err: null };
+  async function loadPulse() {
+    const tok = X.ME.ask; if (!tok) throw new Error("This login has no GEMS Pulse token.");
+    const S = STORES.prod;
+    const t = await api(S, `/git/trees/ask-answers?recursive=1&t=${Date.now()}`, {}, tok);
+    if (t.status === 404) return [];
+    if (!t.ok) throw new Error("GitHub " + t.status);
+    const since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+    const paths = (await t.json()).tree.filter((x) => x.type === "blob" && /^log\/\d{4}-\d{2}-\d{2}\//.test(x.path) && x.path.slice(4, 14) >= since).map((x) => x.path).sort().reverse().slice(0, 400);
+    const A = { u: X.ME.u, pk: X.ME.pk }, out = [];
+    for (let i = 0; i < paths.length; i += 12) {
+      await Promise.all(paths.slice(i, i + 12).map(async (p) => {
+        try {
+          const r = await api(S, `/contents/${p}?ref=ask-answers`, { headers: { Accept: "application/vnd.github.raw" } }, tok);
+          if (r.ok) { const e = await openMeta(A, await r.json()); if (e) out.push(e); }
+        } catch (e) {}
+      }));
+    }
+    if (!K.prod || !K.prod.names) try { await load(S); } catch (e) {}
+    return out.sort((a, b) => (a.at < b.at ? 1 : -1));
+  }
+  function pulseView() {
+    if (!P.rows && !P.loading && !P.err) { P.loading = true; loadPulse().then((r) => { P.rows = r; P.loading = false; render(); }, (e) => { P.err = e.message; P.loading = false; render(); }); }
+    if (P.err) return [h("div", { class: "card empty" }, "Couldn't load the questions: " + P.err)];
+    if (!P.rows) return [h("div", { class: "card empty" }, "Loading questions…")];
+    const R = P.rows, fast = R.filter((r) => r.how === "instant").length, names = (K.prod && K.prod.names) || {};
+    const slow = R.filter((r) => r.how !== "instant");
+    const when = (iso) => new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const copy = h("button", { class: "btn", onclick: async () => {
+      const text = [...new Set(slow.map((r) => r.q.trim()))].join("\n");
+      try { await navigator.clipboard.writeText(text); copy.textContent = "Copied " + new Set(slow.map((r) => r.q.trim())).size + " questions"; } catch (e) { copy.textContent = "Couldn't copy"; }
+    } }, "Copy the questions the AI answered");
+    const rows = R.map((r) => h("tr", null,
+      h("td", { style: "white-space:nowrap;color:var(--muted)" }, when(r.at)),
+      h("td", { style: "white-space:nowrap" }, names[r.u] || "login " + String(r.u).slice(0, 6)),
+      h("td", null, r.q),
+      h("td", { style: "white-space:nowrap" }, r.how === "instant" ? h("span", { class: "pill ok" }, "⚡ Instant") : r.ok === false ? h("span", { class: "pill bad" }, "AI, failed") : h("span", { class: "pill warn" }, "AI" + (r.secs ? ", " + r.secs + " s" : "")))));
+    return [
+      h("p", { class: "lead" }, R.length ? `Last 30 days: ${R.length} question${R.length === 1 ? "" : "s"}, ${Math.round((100 * fast) / R.length)}% answered instantly. The ones the AI had to answer are the ones to make instant next: copy them and send them to Claude.` : "No questions logged yet. Every question asked from now on shows here."),
+      h("div", { class: "row end" }, R.length ? copy : null, h("button", { class: "btn", onclick: () => { P.rows = null; P.err = null; render(); } }, "Refresh")),
+      h("div", { class: "card list" }, h("table", { class: "utable" }, h("thead", null, h("tr", null, h("th", null, "When"), h("th", null, "Who"), h("th", null, "Question"), h("th", null, "Answered"))),
+        h("tbody", null, rows.length ? rows : h("tr", null, h("td", { class: "empty", colspan: "4" }, "Nothing yet."))))),
+    ];
+  }
+
   function render() {
     if (!root || root.hidden) return;
-    const tabs = [["prod", "Dashboards"], ["mkt", "Marketing audit"], ["keys", "Keys"]];
+    const tabs = [["prod", "Dashboards"], ["mkt", "Marketing audit"], ["keys", "Keys"], ["pulse", "Pulse questions"]];
     const head = h("div", { class: "ahead" },
-      h("div", null, h("div", { class: "date" }, "Admin"), h("h1", null, V.tab === "keys" ? "Keys" : "Users"),
-        h("p", null, V.tab === "keys" ? "The keys that keep GEMS Pulse and user management working." : "Add people, choose what they see, and set or look up their passwords.")),
+      h("div", null, h("div", { class: "date" }, "Admin"), h("h1", null, V.tab === "keys" ? "Keys" : V.tab === "pulse" ? "Pulse questions" : "Users"),
+        h("p", null, V.tab === "keys" ? "The keys that keep GEMS Pulse and user management working." : V.tab === "pulse" ? "What people ask GEMS Pulse, and how it answered. Only admins can read this." : "Add people, choose what they see, and set or look up their passwords.")),
       h("div", { class: "seg" }, tabs.map(([k, label]) => h("button", { class: V.tab === k ? "on" : "", onclick: () => { if (V.busy) return; V.tab = k; V.view = "list"; V.msg = null; V.newPass = null; render(); } }, label))));
     const parts = [head];
     const m = msgBar(); if (m) parts.push(m);
-    parts.push(...(V.tab === "keys" ? keysView() : usersView(STORES[V.tab])));
+    parts.push(...(V.tab === "keys" ? keysView() : V.tab === "pulse" ? pulseView() : usersView(STORES[V.tab])));
     root.replaceChildren(h("div", { class: "adm" }, ...parts));
   }
   function open(tab) { if (tab) V.tab = tab; V.view = "list"; X.showAdmin(true); render(); }
