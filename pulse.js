@@ -444,8 +444,60 @@
     }
   }
 
-  // the speakable first sentence of an answer (bold and table removed)
-  const spoken = (md) => String(md).split("\n\n")[0].replace(/\*\*/g, "").replace(/₹/g, "rupees ").replace(/–/g, " to ");
+  // ---------- how to use the CRM and Exotel: the Training Academy's lessons, searched in the browser ----------
+  // docs: [{t: title, m: module or handbook section, text, steps: [markdown], remember, url, kind}] built by the hub from the academy
+  const STOP = new Set("a an the i we my our me you your to of in on for at by with and or is are was be do does did can could should would how what where when which who whom why it its this that these those there from as if no yes please help want need get got have has had will shall may might just any some all into out up about then than so make someone something see use using way crm".split(" "));
+  const SYN = { dial: "call", dialled: "call", calls: "call", calling: "call", phone: "call", ring: "call", enquiry: "lead", enquiries: "lead", inquiry: "lead", leads: "lead", parent: "lead", family: "lead",
+    password: "login", signin: "login", logged: "log", logging: "log", exophone: "number", mobile: "number", numbers: "number", sim: "number", whatsapp: "whatsapp", wa: "whatsapp",
+    discount: "discount", concession: "discount", approve: "approval", approved: "approval", approving: "approval", fee: "fee", fees: "fee", payment: "fee", paid: "fee", pay: "fee",
+    walkin: "visit", visits: "visit", visited: "visit", tour: "visit", junk: "junk", lost: "lost", status: "status", stage: "status", filter: "filter", filters: "filter", view: "view", views: "view",
+    task: "task", tasks: "task", reminder: "task", followup: "task", note: "note", notes: "note", email: "email", mail: "email", user: "user", users: "user", counsellor: "user", agent: "user",
+    enrol: "enrol", enrolled: "enrol", enroll: "enrol", admission: "enrol", application: "application", apply: "application", documents: "document", docs: "document", recording: "record", recorded: "record" };
+  const tok = (t) => String(t).toLowerCase().replace(/<[^>]+>/g, " ").replace(/walk[- ]in/g, "walkin").replace(/sign[- ]in|log[- ]in/g, "login").replace(/follow[- ]up/g, "followup").replace(/set[- ]?up/g, "setup").replace(/not called/g, "notcalled").replace(/did not pick|didn.t pick|not picked|no answer/g, "dnp").match(/[a-z0-9]+/g) || [];
+  const stem = (w) => SYN[w] || (w.length > 4 ? w.replace(/(ing|ed|es|s)$/, "") : w);
+  const terms = (t) => tok(t).filter((w) => !STOP.has(w)).map(stem);
+  let IDX = null;
+  function index(docs) {
+    if (IDX && IDX.docs === docs) return IDX;
+    const df = new Map(), rows = docs.map((d) => {
+      const tf = new Map(), add = (t, w) => terms(t).forEach((x) => tf.set(x, (tf.get(x) || 0) + w));
+      add(d.t, 3); add(d.m, 1); add(d.text, 1);
+      for (const k of tf.keys()) df.set(k, (df.get(k) || 0) + 1);
+      return { d, tf, len: [...tf.values()].reduce((a, b) => a + b, 0) };
+    });
+    const avg = rows.reduce((a, r) => a + r.len, 0) / (rows.length || 1);
+    return (IDX = { docs, rows, df, avg, N: rows.length });
+  }
+  const HOWTO = /^\s*(how (do|can|to|should|does|will)|how i |where (do|can|is|are)|steps|what (is|are|does|do) (a |an |the )?(dnp|view|views|status|statuses|intent|exophone|telephony|junk|lost|hot|warm|cold|blocking|application|commitment)|can i|can we|i (can't|cannot|am unable|don't see|do not see)|unable|not able|why (is|isn't|can't|doesn't|don't|am i)|my (call|exotel|crm)|teach|explain how|show me how|what happens (when|after|if))|\b(not (working|connecting|showing|visible|coming)|error|doesn't work|stuck)\b/;
+  const isHowTo = (q) => HOWTO.test(String(q).toLowerCase()) && !/how many|how much/.test(String(q).toLowerCase());
+  function howto(question, docs, min = 2.2) {
+    if (!docs || !docs.length) return null;
+    const I = index(docs), qs = terms(question).filter((w, i, a) => a.indexOf(w) === i);
+    if (!qs.length) return null;
+    const k1 = 1.2, b = 0.75;
+    const scored = I.rows.map((r) => {
+      let sc = 0, hit = 0;
+      for (const t of qs) {
+        const f = r.tf.get(t); if (!f) continue; hit++;
+        const idf = Math.log(1 + (I.N - I.df.get(t) + 0.5) / (I.df.get(t) + 0.5));
+        sc += idf * (f * (k1 + 1)) / (f + k1 * (1 - b + (b * r.len) / I.avg));
+      }
+      // words next to each other in the question and in the title (e.g. "log call", "application fee") count extra
+      const tt = terms(r.d.t).join(" "), tx = " " + terms(r.d.text).join(" ") + " ";
+      for (let i = 0; i + 1 < qs.length; i++) { const bg = qs[i] + " " + qs[i + 1]; if (tt.includes(bg)) sc += 3; else if (tx.includes(" " + bg + " ")) sc += 1; }
+      return { r, sc: sc * (hit / qs.length) };
+    }).filter((x) => x.sc > 0).sort((a, b) => b.sc - a.sc);
+    if (howto.debug) howto.debug(scored.slice(0, 3).map((x) => x.sc.toFixed(1) + " " + x.r.d.t));
+    if (!scored.length || scored[0].sc < min) return null;   // not sure: let the AI answer
+    const d = scored[0].r.d, more = scored.slice(1, 3).filter((x) => x.sc > scored[0].sc * 0.6).map((x) => x.r.d);
+    const out = [`**${d.t}** · ${d.m}`];
+    if (d.intro) out.push(d.intro);
+    if (d.steps && d.steps.length) out.push(d.steps.map((x) => "- " + x).join("\n"));
+    if (d.remember) out.push("**Remember:** " + d.remember);
+    out.push(`[${d.video ? "Watch the clip and the full lesson" : "Open the lesson"} in the Training Academy ↗](${d.url})`);
+    if (more.length) out.push("Related: " + more.map((x) => `[${x.t}](${x.url})`).join(" · "));
+    return { md: out.join("\n\n"), note: "From the Training Academy.", intent: null };
+  }
 
-  root.Pulse = { answer, spoken, _t: { period, metrics, groupOf, campusesIn } };
+  root.Pulse = { answer, howto, isHowTo, _t: { period, metrics, groupOf, campusesIn } };
 })(typeof window !== "undefined" ? window : globalThis);
