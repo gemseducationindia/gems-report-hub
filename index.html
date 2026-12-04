@@ -589,7 +589,17 @@
     })().catch(() => null);
     const facts = fetch("/gems-counsellor-training/campus-fact-files/campuses.js", { cache: "no-store" }).then((r) => r.text())
       .then((t) => JSON.parse(t.slice(t.indexOf("["), t.lastIndexOf("]") + 1))).catch(() => null);
-    return (ctxP = Promise.all([mkt, facts, loadHowto()]).then(([m, f, d]) => ({ prod: ME.data, mkt: m, facts: f, howto: d })));
+    // questions the full AI has taught Pulse (gems-team-productivity ask/learn.mjs): {question key: rewrite the engine understands}
+    const learned = (async () => {
+      if (!ME.ask) return null;
+      const r = await gh("/contents/learned.enc?ref=ask-answers&t=" + Date.now(), { headers: { Accept: "application/vnd.github.raw" } });
+      if (!r.ok) return null;
+      const s = await r.json(); if (!s.w || !s.w[ME.u]) return null;
+      const k = await crypto.subtle.importKey("raw", await crypto.subtle.decrypt({ name: "RSA-OAEP" }, ME.pk, b64(s.w[ME.u])), "AES-GCM", false, ["decrypt"]);
+      const c = b64(s.c);
+      return JSON.parse(utf8(await crypto.subtle.decrypt({ name: "AES-GCM", iv: c.slice(0, 12) }, k, c.slice(12)))).map || null;
+    })().catch(() => null);
+    return (ctxP = Promise.all([mkt, facts, loadHowto(), learned]).then(([m, f, d, l]) => ({ prod: ME.data, mkt: m, facts: f, howto: d, learned: l })));
   }
   const loadHowto = () => new Promise((res) => {   // Training Academy lessons for "how do I…" questions (howto-worker.js)
     try { const w = new Worker("howto-worker.js"); w.onmessage = (e) => { res(e.data && e.data.ok ? e.data.docs : null); w.terminate(); }; w.onerror = () => res(null); }
@@ -612,7 +622,8 @@
       try {
         const C = await pulseCtx();
         // "how do I…" questions: the Training Academy first; data questions: the dashboards' numbers, then a confident academy match
-        r = (Pulse.isHowTo(q) && Pulse.howto(q, C.howto)) || Pulse.answer(q, C, lastIntent) || Pulse.howto(q, C.howto, 7);
+        const taught = C.learned && C.learned[Pulse.norm(q)];
+        r = (taught && Pulse.answer(taught, C, null)) || (Pulse.isHowTo(q) && Pulse.howto(q, C.howto)) || Pulse.answer(q, C, lastIntent) || Pulse.howto(q, C.howto, 7);
       } catch (e) { r = null; }
       if (r) {
         lastIntent = r.intent || null;

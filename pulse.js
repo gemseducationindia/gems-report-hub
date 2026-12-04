@@ -41,8 +41,8 @@
     if (/\btoday\b|so far today|this morning/.test(q)) return { from: today, to: today, label: "today" };
     if (/day before yesterday/.test(q)) { const d = addDays(today, -2); return { from: d, to: d, label: nice(d) }; }
     if (/\byesterday\b|\byday\b/.test(q)) { const d = addDays(today, -1); return { from: d, to: d, label: "yesterday" }; }
-    if (/\b(this|current) week\b|\bweek so far\b|\bwtd\b/.test(q)) return { from: monday(today), to: today, label: "this week" };
-    if (/\b(last|previous|past) week\b/.test(q)) { const a = addDays(monday(today), -7); return { from: a, to: addDays(a, 6), label: "last week" }; }
+    if (/\b(this|current) (week|wk)\b|\bweek so far\b|\bwtd\b/.test(q)) return { from: monday(today), to: today, label: "this week" };
+    if (/\b(last|previous|past|prev) (week|wk)\b/.test(q)) { const a = addDays(monday(today), -7); return { from: a, to: addDays(a, 6), label: "last week" }; }
     if ((m = q.match(/\b(?:last|past|previous)\s+(\d{1,3})\s+(day|week|month)s?\b/))) {
       const n = +m[1], k = m[2]; const from = k === "day" ? addDays(today, -(n - 1)) : k === "week" ? addDays(today, -(7 * n - 1)) : addDays(today, -(30 * n - 1));
       return { from, to: today, label: `last ${n} ${k}s` };
@@ -499,5 +499,8 @@
     return { md: out.join("\n\n"), note: "From the Training Academy.", intent: null };
   }
 
-  root.Pulse = { answer, howto, isHowTo, _t: { period, metrics, groupOf, campusesIn } };
+  // the same key as gems-team-productivity ask/learn.mjs uses for questions the full AI taught it
+  const qkey = (q) => String(q || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9₹%]+/g, " ").trim();
+
+  root.Pulse = { answer, howto, isHowTo, norm: qkey, _t: { period, metrics, groupOf, campusesIn } };
 })(typeof window !== "undefined" ? window : globalThis);

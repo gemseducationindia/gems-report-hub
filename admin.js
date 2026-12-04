@@ -654,18 +654,24 @@
     const R = P.rows, fast = R.filter((r) => r.how === "instant").length, names = (K.prod && K.prod.names) || {};
     const slow = R.filter((r) => r.how !== "instant");
     const when = (iso) => new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    // AI-answered questions are learned by GEMS Pulse right after the AI answers (ask/learn.mjs). This teaches the ones from before.
+    const qs = [...new Set(slow.filter((r) => r.ok !== false).map((r) => r.q.trim()))].slice(0, 40);
     const copy = h("button", { class: "btn", onclick: async () => {
-      const text = [...new Set(slow.map((r) => r.q.trim()))].join("\n");
-      try { await navigator.clipboard.writeText(text); copy.textContent = "Copied " + new Set(slow.map((r) => r.q.trim())).size + " questions"; } catch (e) { copy.textContent = "Couldn't copy"; }
-    } }, "Copy the questions the AI answered");
+      copy.disabled = true; copy.textContent = "Starting…";
+      try {
+        const r = await api(STORES.prod, "/actions/workflows/pulse-learn.yml/dispatches", { method: "POST",
+          body: JSON.stringify({ ref: "main", inputs: { q: await sealTo(X.ASK_PUB, JSON.stringify({ qs })) } }) }, X.ME.ask);
+        copy.textContent = r.ok ? "Teaching " + qs.length + " questions. Ready in a few minutes" : "Couldn't start (GitHub " + r.status + ")";
+      } catch (e) { copy.textContent = "Couldn't start"; }
+    } }, "Teach Pulse these " + qs.length + " questions");
     const rows = R.map((r) => h("tr", null,
       h("td", { style: "white-space:nowrap;color:var(--muted)" }, when(r.at)),
       h("td", { style: "white-space:nowrap" }, names[r.u] || "login " + String(r.u).slice(0, 6)),
       h("td", null, r.q),
       h("td", { style: "white-space:nowrap" }, r.how === "instant" ? h("span", { class: "pill ok" }, "⚡ Instant") : r.ok === false ? h("span", { class: "pill bad" }, "AI, failed") : h("span", { class: "pill warn" }, "AI" + (r.secs ? ", " + r.secs + " s" : "")))));
     return [
-      h("p", { class: "lead" }, R.length ? `Last 30 days: ${R.length} question${R.length === 1 ? "" : "s"}, ${Math.round((100 * fast) / R.length)}% answered instantly. The ones the AI had to answer are the ones to make instant next: copy them and send them to Claude.` : "No questions logged yet. Every question asked from now on shows here."),
-      h("div", { class: "row end" }, R.length ? copy : null, h("button", { class: "btn", onclick: () => { P.rows = null; P.err = null; render(); } }, "Refresh")),
+      h("p", { class: "lead" }, R.length ? `Last 30 days: ${R.length} question${R.length === 1 ? "" : "s"}, ${Math.round((100 * fast) / R.length)}% answered instantly. Pulse learns each question the AI answers, so the same question is instant next time.` : "No questions logged yet. Every question asked from now on shows here."),
+      h("div", { class: "row end" }, qs.length ? copy : null, h("button", { class: "btn", onclick: () => { P.rows = null; P.err = null; render(); } }, "Refresh")),
       h("div", { class: "card list" }, h("table", { class: "utable" }, h("thead", null, h("tr", null, h("th", null, "When"), h("th", null, "Who"), h("th", null, "Question"), h("th", null, "Answered"))),
         h("tbody", null, rows.length ? rows : h("tr", null, h("td", { class: "empty", colspan: "4" }, "Nothing yet."))))),
     ];
