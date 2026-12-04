@@ -178,9 +178,17 @@
   }
 
   // ---------- user actions ----------
-  function scopeFromForm(S, f) {
+  // central desk counsellors who can have their own login (own Central desk numbers + own auto dialler)
+  const COUNSELLORS = [["Arya", "arya.suresh@gemsedu.in"], ["Minakshi", "minakshi.sharma@gemsedu.in"], ["Ritu", "ritu.sharma@gemsedu.in"]];
+  const personId = async (email) => hex(await crypto.subtle.digest("SHA-256", enc("gems-productivity:person:" + email.split("@")[0].trim().toLowerCase()))).slice(0, 16);
+  async function scopeFromForm(S, f) {
     const kind = f.querySelector("input[name=kind]:checked").value;
     if (S.id === "prod" && kind === "manager") return { campuses: "central", business: false, manager: true };
+    if (S.id === "prod" && kind === "counsellor") {
+      const who = f.querySelector("select[name=person]").value;
+      if (!who) throw new Error("Pick the counsellor this login belongs to");
+      return { campuses: "counsellor", business: false, person: await personId(who) };
+    }
     if (kind !== "campus") return { campuses: kind, business: false };
     const picked = [...f.querySelectorAll(".camps input:checked")].map((c) => c.value);
     if (!picked.length) throw new Error("Pick at least one campus");
@@ -193,13 +201,13 @@
     const name = f.querySelector("[name=uname]").value.trim(), pass = f.querySelector("[name=upass]").value;
     if (!name) throw new Error("Type a username");
     if (pass.length < 8) throw new Error("Use a password of at least 8 characters");
-    const sc = scopeFromForm(S, f);
+    const sc = await scopeFromForm(S, f);
     const u = hex(await crypto.subtle.digest("SHA-256", enc(S.salt + name.toLowerCase()))).slice(0, 32);
     const kp = await newKeyPair(), sealed = await sealKey(name, kp.pk, pass);
     await saveLogins(S, async (L) => {
       if (L[u]) throw new Error(`There is already a login called ${name}`);
       L[u] = Object.assign({ campuses: sc.campuses, pub: kp.pub, file: "d-" + u.slice(0, 16) + ".enc", meta: await sealMeta(adminsOf(L), { name, pk: kp.pk, pw: pass }) }, sealed.fields,
-        sc.business ? { business: true } : {}, sc.manager ? { manager: true } : {},
+        sc.business ? { business: true } : {}, sc.manager ? { manager: true } : {}, sc.person ? { person: sc.person } : {},
         S.id === "prod" && X.ME.ask ? { ask: await wrapFor(kp.pub, enc(X.ME.ask)) } : {});   // Ask GEMS AI works for them straight away
     }, "Add login");
     A.names[u] = name; A.keys[u] = kp.pk; A.pw[u] = pass;
@@ -208,11 +216,15 @@
     V.msg = `Added ${name}. ${liveNote(S, ok)} Share the password below with them.`;
   }
   async function editUser(S, u, f) {
-    const sc = scopeFromForm(S, f);
+    const sc = await scopeFromForm(S, f);
     await saveLogins(S, async (L) => {
       const e = L[u]; if (!e) throw new Error("That login was removed");
       e.campuses = sc.campuses;
-      if (S.id === "prod") { if (sc.business) e.business = true; else delete e.business; if (sc.manager) e.manager = true; else { delete e.manager; delete e.ctm; } }
+      if (S.id === "prod") {
+        if (sc.business) e.business = true; else delete e.business;
+        if (sc.person) e.person = sc.person; else delete e.person;
+        if (sc.manager) e.manager = true; else { delete e.manager; if (!sc.person) delete e.ctm; }
+      }
     }, "Change a login's access");
     const ok = await startRefresh(S);
     V.view = "list"; V.msg = `Saved ${K[S.id].names[u] || "the login"}'s access. ${liveNote(S, ok)}`;
@@ -401,7 +413,7 @@
   const kindOf = (S, e) => S.id === "mkt" ? (e.campuses === "all" ? "all" : "school") : e.manager ? "manager" : e.campuses === "all" ? "all" : e.campuses === "central" ? "central" : e.campuses === "counsellor" ? "counsellor" : "school";
   const KIND = { all: "Everything", central: "Central desk", manager: "Team manager", counsellor: "Counsellor", school: "Campus" };
   const opens = (S, kind, e) => S.id === "mkt" ? ["Marketing audit"] : kind === "all" ? ["Central desk", "School calling", "Business", "Call audit"] : kind === "central" ? ["Central desk"]
-    : kind === "manager" ? ["Central desk", "Team Manager"] : kind === "counsellor" ? ["Own calls", "Call audit"] : ["School calling", ...(e.business ? ["Business"] : []), "Call audit"];
+    : kind === "manager" ? ["Central desk", "Team Manager"] : kind === "counsellor" ? ["Own Central desk numbers", "Own auto dialler"] : ["School calling", ...(e.business ? ["Business"] : []), "Call audit"];
 
   let root = null;
   async function run(fn) {
@@ -430,16 +442,20 @@
     if (S.id === "prod") { const biz = h("input", { type: "checkbox", name: "biz" }); biz.checked = e ? !!e.business : true; kids.push(h("label", { class: "ck" }, biz, "Also show the Business tab for these campuses")); }
     const campBox = h("div", { class: "campbox" }, kids);
     campBox.hidden = kind !== "campus";
+    const sel = h("select", { name: "person" }, h("option", { value: "" }, "Pick the counsellor"), COUNSELLORS.map(([n, em]) => h("option", { value: em }, n)));
+    if (e && e.person) COUNSELLORS.forEach(async ([, em]) => { if (await personId(em) === e.person) sel.value = em; });
+    const personBox = h("label", { class: "fld" }, h("span", { class: "lbl" }, "Which counsellor"), sel);
+    personBox.hidden = kind !== "counsellor";
     const card = (v, title, sub) => {
       const r = h("input", { type: "radio", name: "kind", value: v }); r.checked = kind === v;
-      r.onchange = () => { campBox.hidden = v !== "campus"; };
+      r.onchange = () => { campBox.hidden = v !== "campus"; personBox.hidden = v !== "counsellor"; };
       return h("label", { class: "opt" }, r, h("span", null, h("b", null, title), h("small", null, sub)));
     };
     const opts = S.id === "mkt" ? [card("campus", "Chosen campuses", "Only the campuses you tick, e.g. an agency's"), card("all", "All campuses", "Every campus, like Corporate")]
       : [card("campus", "Campus team", "School calling for the campuses you tick"), card("central", "Central desk", "Central desk, whole team"),
+        card("counsellor", "Central counsellor", "Own Central desk numbers and own auto dialler"),
         card("manager", "Team manager", "Central desk, and turns agents on or off"), card("all", "Everything", "Every report and campus, like Corporate")];
-    if (kind === "counsellor") opts.unshift(card("counsellor", "Counsellor", "One central counsellor's own numbers"));
-    return h("div", { class: "fld" }, h("span", { class: "lbl" }, "What they can see"), h("div", { class: "opts" + (S.id === "mkt" ? " two" : "") }, opts), campBox);
+    return h("div", { class: "fld" }, h("span", { class: "lbl" }, "What they can see"), h("div", { class: "opts" + (S.id === "mkt" ? " two" : "") }, opts), campBox, S.id === "prod" ? personBox : null);
   }
   const passField = (val, hint) => {
     const inp = h("input", { type: "text", name: "upass", value: val || "", autocomplete: "new-password", spellcheck: "false", placeholder: "Type a password" });
