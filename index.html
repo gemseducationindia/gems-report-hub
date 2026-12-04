@@ -173,6 +173,7 @@
   .card.setup { border-radius: 12px; padding: 18px 20px; flex: none; }
   .card.setup h3 { margin: 0 0 4px; font-size: 15px; } .card.setup p { margin: 0 0 12px; color: var(--muted); font-size: 13.5px; max-width: 720px; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .row.end { justify-content: flex-end; }
+  .fld select { font: inherit; font-size: 14px; height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
   .row input, .fld input[type=text], .fld input[type=password] { font: inherit; font-size: 14px; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; outline: 0; min-width: 0; flex: 1; }
   .row input:focus, .fld input:focus { border-color: var(--navy); }
   .steps { margin: 0 0 12px; padding-left: 20px; color: var(--ink2); font-size: 13.5px; display: grid; gap: 4px; }
@@ -442,6 +443,7 @@
       mkt && tile({ title: "Marketing audit", text: "Spend to enrolment by channel", href: "/gems-marketing-audit/", ic: "chart", g: G.violet, on: mktIn }),
       mkt && tile({ title: "Marketing creatives", text: "Every ad with its results", href: "/gems-marketing-audit/creatives/", ic: "image", g: G.blue, on: mktIn }),
       (M.admin || M.manager) && tile({ title: "Central Team Manager", text: "Agents on or off for new leads", href: "/team-manager/", ic: "team", g: G.slate }),
+      M.role === "counsellor" && tile({ title: "My auto dialler", text: "Start or pause your calling list", href: "/team-manager/", ic: "team", g: G.slate }),
     ].filter(Boolean);
     const learn = [
       app({ title: "Training Academy", text: "Exotel and CRM", href: "/gems-training-academy/", ic: "cap", g: G.blue }),
