@@ -112,6 +112,13 @@
   .chat-in button { width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--navy); color: #fff; display: grid; place-items: center; flex: none; }
   .chat-in button svg { width: 15px; height: 15px; }
   .chat-in button:disabled { background: #d1d5db; cursor: default; }
+  .chat-in .mic { width: 32px; height: 32px; margin-left: -10px; background: none; color: var(--muted); border-radius: 50%; }
+  .chat-in .mic:hover { background: #eef0f3; color: var(--ink); }
+  .chat-in .mic.on { background: #fdecef; color: #c0394f; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(192, 57, 79, .35); } 50% { box-shadow: 0 0 0 6px rgba(192, 57, 79, 0); } }
+  .meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); margin-top: 6px; }
+  .meta .fast { color: #1d7f4a; font-weight: 600; }
+  .meta button { border: 0; background: none; padding: 0; font-size: 11.5px; color: var(--navy); text-decoration: underline; text-underline-offset: 2px; }
   .chat-note { font-size: 11.5px; color: var(--muted); margin: 8px 6px 0; }
 
   /* key expiry warning (admins) */
@@ -288,8 +295,8 @@
         <button class="q" type="button">What is our cost per enrolment by channel?</button></div>
       </div>
       <div class="chat-foot">
-        <form class="chat-in" id="chatForm"><input id="chatQ" maxlength="500" placeholder="Ask anything…" autocomplete="off"><button id="chatGo" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>
-        <div class="chat-note" id="chatNote">Answers take about a minute. Read-only: it never changes the CRM.</div>
+        <form class="chat-in" id="chatForm"><button type="button" class="mic" id="chatMic" aria-label="Speak your question" title="Speak your question" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><input id="chatQ" maxlength="500" placeholder="Ask anything…" autocomplete="off"><button id="chatGo" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>
+        <div class="chat-note" id="chatNote">Common questions answer instantly; others take about a minute. Read-only: it never changes the CRM.</div>
       </div>
       </aside>
     </div>
@@ -298,6 +305,7 @@
   </main>
 </div>
 
+<script src="pulse.js"></script>
 <script>
 (() => {
   "use strict";
@@ -366,7 +374,7 @@
     let ask = null;   // GEMS Pulse: GitHub token sealed to this login (gems-team-productivity ask/seal_token.py)
     if (entry.ask) try { ask = utf8(await crypto.subtle.decrypt({ name: "RSA-OAEP" }, pk, b64(entry.ask))); } catch (e) {}
     return { u, pk, name: inner.name, role: D.role, campuses: D.campuses || [], biz: D.biz ? D.biz.campuses || [] : null,
-      calls, care, admin: !!entry.admin, manager: !!entry.manager, ask, gh, pkB64: entry.admin ? inner.pk : null, mkt: await mktLink(u, pk) };
+      calls, care, admin: !!entry.admin, manager: !!entry.manager, ask, gh, pkB64: entry.admin ? inner.pk : null, mkt: await mktLink(u, pk), data: D };
   }
   // ---------- marketing audit + Marketing creatives: every hub login has a linked marketing login for its own campuses
   // (gems-marketing-audit hub_sync.py). Its session key is sealed to this login in /gems-marketing-audit/hub.json; putting it in the
@@ -558,18 +566,95 @@
     return b;
   }
   function setupChat(M) {
-    const on = !!M.ask;
-    $("#chatQ").disabled = $("#chatGo").disabled = !on;
-    document.querySelectorAll("#chatBody .q").forEach((b) => { b.disabled = !on; b.onclick = () => ask(b.textContent); });
-    if (!on) $("#chatNote").textContent = "GEMS Pulse isn't switched on for your login yet. Ask the admin to add you.";
+    document.querySelectorAll("#chatBody .q").forEach((b) => { b.onclick = () => ask(b.textContent); });
     $("#chatForm").onsubmit = (e) => { e.preventDefault(); ask($("#chatQ").value); };
+    setupVoice();
+    pulseCtx();   // load the data now, so the first answer is instant
   }
-  async function ask(q) {
+
+  // ---------- instant answers (pulse.js): the login's own dashboard data, answered in the browser ----------
+  let ctxP = null, lastIntent = null;
+  async function openLogin(base, entry, raw) {   // a dashboard login's own data file, opened with its session key (as unlock does)
+    const kek = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+    const kb = b64(entry.key);
+    const inner = JSON.parse(utf8(await crypto.subtle.decrypt({ name: "AES-GCM", iv: kb.slice(0, 12) }, kek, kb.slice(12))));
+    const pk = await crypto.subtle.importKey("pkcs8", b64(inner.pk), OAEP, false, ["decrypt"]);
+    const b = new Uint8Array(await (await fetch(base + entry.file + "?t=" + Date.now(), { cache: "no-store" })).arrayBuffer());
+    const k = await crypto.subtle.importKey("raw", await crypto.subtle.decrypt({ name: "RSA-OAEP" }, pk, b.slice(0, 256)), "AES-GCM", false, ["decrypt"]);
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(256, 268) }, k, b.slice(268));
+    return JSON.parse(await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
+  }
+  function pulseCtx() {
+    if (ctxP) return ctxP;
+    const mkt = (async () => {
+      if (!ME.mkt || !ME.mkt.u) return null;
+      const idx = await (await fetch("/gems-marketing-audit/users.json?t=" + Date.now(), { cache: "no-store" })).json();
+      return idx[ME.mkt.u] ? openLogin("/gems-marketing-audit/", idx[ME.mkt.u], b64(ME.mkt.k)) : null;
+    })().catch(() => null);
+    const facts = fetch("/gems-counsellor-training/campus-fact-files/campuses.js", { cache: "no-store" }).then((r) => r.text())
+      .then((t) => JSON.parse(t.slice(t.indexOf("["), t.lastIndexOf("]") + 1))).catch(() => null);
+    return (ctxP = Promise.all([mkt, facts]).then(([m, f]) => ({ prod: ME.data, mkt: m, facts: f })));
+  }
+  async function logInstant(q) {   // GEMS Pulse log (gems-team-productivity pulse-log.yml): admins see what people ask
+    if (!ME.ask) return;
+    try { await gh("/actions/workflows/pulse-log.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main", inputs: { u: ME.u, q: await sealQ({ q }) } }) }); } catch (e) {}
+  }
+
+  // ---------- voice: speak a question, hear the answer (the browser's own speech tools, free) ----------
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null, spokeQ = false;
+  function speak(text) {
+    if (!window.speechSynthesis) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text.slice(0, 400));
+    const v = speechSynthesis.getVoices().find((x) => /en[-_]IN/i.test(x.lang)) || speechSynthesis.getVoices().find((x) => /^en/i.test(x.lang));
+    if (v) u.voice = v; u.lang = v ? v.lang : "en-IN"; u.rate = 1.02;
+    speechSynthesis.speak(u);
+  }
+  function setupVoice() {
+    if (!SR) return;
+    const mic = $("#chatMic"); mic.hidden = false;
+    mic.onclick = () => {
+      if (window.speechSynthesis) speechSynthesis.cancel();
+      if (rec) { rec.stop(); return; }
+      rec = new SR(); rec.lang = "en-IN"; rec.interimResults = true; rec.maxAlternatives = 1;
+      let final = "";
+      mic.classList.add("on"); $("#chatQ").placeholder = "Listening…";
+      rec.onresult = (e) => { let t = ""; for (const r of e.results) { t += r[0].transcript; if (r.isFinal) final = t; } $("#chatQ").value = t; };
+      rec.onerror = (e) => { if (e.error === "not-allowed") $("#chatNote").textContent = "Allow the microphone for this site to ask by voice."; };
+      rec.onend = () => {
+        mic.classList.remove("on"); $("#chatQ").placeholder = "Ask anything…"; rec = null;
+        const q = (final || $("#chatQ").value).trim();
+        if (q) { spokeQ = true; ask(q); }
+      };
+      rec.start();
+    };
+  }
+  async function ask(q, full) {
     q = String(q || "").trim();
-    if (!q || asking || !ME || !ME.ask) return;
+    if (!q || asking || !ME) return;
+    const voice = spokeQ; spokeQ = false;
     asking = true; $("#chatQ").value = ""; $("#chatGo").disabled = true;
     document.querySelectorAll("#chatBody .q, #tryHd, #tryLbl, #chatHello").forEach((x) => x.remove());
-    bubble("me", esc(q));
+    if (!full) bubble("me", esc(q));
+    if (!full && window.Pulse) {
+      let r = null;
+      try { r = Pulse.answer(q, await pulseCtx(), lastIntent); } catch (e) { r = null; }
+      if (r) {
+        lastIntent = r.intent;
+        const b = bubble("bot", md(r.md));
+        const more = h("button", { type: "button", onclick: () => { more.disabled = true; ask(q, true); } }, "Ask the AI for more");
+        b.append(h("div", { class: "meta" }, h("span", { class: "fast" }, "⚡ Instant"), r.note ? h("span", null, r.note) : null, ME.ask ? more : null));
+        chat.push({ role: "user", text: q }, { role: "assistant", text: r.md });
+        if (voice) speak(Pulse.spoken(r.md));
+        asking = false; $("#chatGo").disabled = false; $("#chatQ").focus();
+        $("#chatBody").scrollTop = $("#chatBody").scrollHeight;
+        logInstant(q);
+        return;
+      }
+    }
+    lastIntent = null;
+    if (!ME.ask) { bubble("err", "That one needs the full AI, which isn't switched on for your login yet. Ask the admin to add you."); asking = false; $("#chatGo").disabled = false; return; }
     const wait = bubble("wait", '<span class="dots"><i></i><i></i><i></i></span><span>Looking at the data… <span class="t">0:00</span></span>');
     const t0 = Date.now(), tick = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); wait.querySelector(".t").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }, 1000);
     try {
@@ -586,6 +671,7 @@
       if (!ans) throw new Error("That took too long. Please try again.");
       wait.remove();
       bubble(ans.ok ? "bot" : "err", md(ans.a));
+      if (ans.ok && voice) speak(Pulse.spoken(ans.a));
       if (ans.ok) chat.push({ role: "user", text: q }, { role: "assistant", text: ans.a });
     } catch (e) {
       wait.remove(); bubble("err", esc(e.message || "Something went wrong. Please try again."));
@@ -593,7 +679,7 @@
   }
 
   // design preview only: renders sample tiles with no data and no sign-in
-  window.GEMSHUB_PREVIEW = (M) => show(M, true);
+  window.GEMSHUB_PREVIEW = (M, ctx) => { show(M, true); if (ctx) { ME = M; ctxP = Promise.resolve(ctx); setupChat(M); } };   // ctx: sample data to try instant answers
 
   // ---------- start: reuse the dashboard sign-in when it's still fresh ----------
   (async () => {
