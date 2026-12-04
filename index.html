@@ -9,7 +9,7 @@
 <style>
   :root {
     --navy: #1b2a5c; --maroon: #751e2e; --gold: #a07c2c; --teal: #1f6f8b;
-    --ink: #111827; --ink2: #374151; --muted: #6b7280; --line: #e5e7eb; --line2: #f0f1f3; --bg: #fafafa; --card: #fff; --hover: #f7f7f8;
+    --ink: #111827; --ink2: #374151; --muted: #6b7280; --line: #e5e7eb; --line2: #f0f1f3; --bg: #f5f5f7; --card: #fff; --hover: #f7f7f8;
     --pad: clamp(16px, 2.6vw, 40px);
   }
   * { box-sizing: border-box; }
@@ -23,9 +23,9 @@
 
   /* frame: the whole page fits one screen; only the chat and the access list scroll inside */
   #app { height: 100dvh; display: flex; flex-direction: column; max-width: 1360px; margin: 0 auto; padding: 0 var(--pad); }
-  .top { display: flex; align-items: center; gap: 10px; height: 64px; flex: none; border-bottom: 1px solid var(--line); }
+  .top { display: flex; align-items: center; gap: 10px; height: 60px; flex: none; border-bottom: 1px solid #e3e3e8; }
   .top img { width: 28px; height: 28px; }
-  .top .t { font-size: 14px; } .top .t b { font-weight: 600; } .top .t span { color: var(--muted); margin-left: 6px; }
+  .top .t { font-size: 14px; white-space: nowrap; } .top .t b { font-weight: 600; } .top .t span { color: var(--muted); margin-left: 6px; }
   .me { margin-left: auto; display: flex; align-items: center; gap: 6px; }
   .pill { white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; border-radius: 8px; font-size: 13px;
     border: 1px solid transparent; background: none; color: var(--ink2); }
@@ -34,50 +34,59 @@
   .av { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: #fff; background: var(--navy); }
   .sep { width: 1px; height: 18px; background: var(--line); }
 
-  main { flex: 1; min-height: 0; padding: clamp(16px, 3vh, 32px) 0 clamp(16px, 3vh, 28px); }
-  #home { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) clamp(340px, 30vw, 400px); gap: clamp(20px, 2.6vw, 40px); }
-  .left { min-height: 0; display: flex; flex-direction: column; padding-top: 6px; }
-  .hero { flex: none; margin-bottom: clamp(18px, 3.6vh, 36px); }
+  main { flex: 1; min-height: 0; padding: clamp(14px, 2.6vh, 28px) 0 clamp(14px, 2.4vh, 24px); }
+  #home { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) clamp(380px, 33vw, 480px); gap: clamp(20px, 2.4vw, 36px); }
+  .left { min-height: 0; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; padding-top: 4px; }
+  .hero { flex: none; margin-bottom: clamp(14px, 2.8vh, 28px); }
   .date { font-size: 12.5px; font-weight: 500; color: var(--muted); }
-  .hero h1 { font-size: clamp(26px, 3.8vh, 34px); line-height: 1.15; margin: 4px 0 0; letter-spacing: -.025em; font-weight: 600; }
-  .hero p { margin: 6px 0 0; color: var(--muted); font-size: 14.5px; }
-  h2 { font-size: 12px; color: var(--muted); font-weight: 500; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 10px; flex: none; }
+  .hero h1 { font-size: clamp(28px, 4.4vh, 40px); line-height: 1.1; margin: 4px 0 0; letter-spacing: -.03em; font-weight: 600; }
+  .hero p { margin: 6px 0 0; color: var(--muted); font-size: 15px; }
+  h2 { font-size: 13px; color: var(--ink); font-weight: 600; letter-spacing: -.005em; margin: 0 0 10px; flex: none; }
+  h2 span { color: var(--muted); font-weight: 400; margin-left: 6px; }
 
-  /* report cards */
-  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  .tile { border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: clamp(14px, 3vh, 28px); transition: border-color .15s, background .15s; }
-  .tile:hover { border-color: #c9cdd6; }
-  .tile .row { display: flex; align-items: center; justify-content: space-between; }
-  .ic { width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; flex: none; }
+  /* report groups: each row holds groups side by side, each group as wide as its tiles */
+  .groups { flex: none; display: flex; flex-direction: column; gap: clamp(16px, 2.8vh, 28px); }
+  .grow { display: flex; gap: clamp(16px, 2vw, 28px); }
+  .group { min-width: 0; display: flex; flex-direction: column; } .group .grid { flex: 1; }
+  .grid { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+  .tile { border: 0; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: clamp(12px, 2.6vh, 26px); transition: background .15s; }
+  .tile .row { display: flex; align-items: flex-start; justify-content: space-between; }
+  .tile:hover { background: #fdfdfe; }
+  .tile .txt { flex: 1; min-width: 0; }
+  .ic { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; flex: none; }
   .ic svg { width: 18px; height: 18px; }
-  .go-arrow { color: #c3c7d0; font-size: 15px; transition: color .15s, transform .15s; }
-  .tile:hover .go-arrow { color: var(--ink); transform: translate(2px, -2px); }
-  .tile h3 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
-  .tile p { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
+  .tile .ic { width: 42px; height: 42px; border-radius: 11px; } .tile .ic svg { width: 20px; height: 20px; }
+  .go-arrow { color: #c3c7d0; font-size: 15px; transition: color .15s, transform .15s; align-self: flex-start; }
+  .tile:hover .go-arrow, .app:hover .go-arrow { color: var(--navy); transform: translate(2px, -2px); }
+  .tile h3 { margin: 0; font-size: 15.5px; font-weight: 600; letter-spacing: -.015em; line-height: 1.25; }
+  .tile p { margin: 3px 0 0; color: var(--muted); font-size: 13px; line-height: 1.35; }
+  .tile:hover h3 { color: var(--navy); }
 
   /* training links */
-  .dock-wrap { flex: none; margin-top: clamp(20px, 4vh, 36px); }
-  .dock { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .app { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; min-width: 0; transition: border-color .15s; }
-  .app:hover { border-color: #c9cdd6; }
+  .dock-wrap { flex: none; margin-top: clamp(16px, 2.8vh, 28px); }
+  .dock { display: flex; flex-wrap: wrap; gap: 10px; }
+  .app { display: flex; align-items: center; gap: 12px; padding: 10px 16px 10px 10px; border-radius: 14px; min-width: 0; border: 0; transition: background .15s; }
+  .app:hover { background: #fdfdfe; } .app:hover b { color: var(--navy); }
   .app .ic { width: 30px; height: 30px; } .app .ic svg { width: 16px; height: 16px; }
-  .app b { display: block; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .app span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .app b { display: block; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+  .app span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .app .go-arrow { margin-left: 14px; align-self: center; }
 
-  /* Ask GEMS AI */
-  .chat { min-height: 0; border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; }
-  .chat-hd { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); flex: none; }
+  /* GEMS Pulse */
+    .chat { flex: 1; min-height: 0; border: 0; border-radius: 18px; display: flex; flex-direction: column; overflow: hidden; }
+  .chat-hd { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line2); flex: none; }
   .chat-hd b { display: block; font-size: 14.5px; font-weight: 600; }
   .chat-hd .sub { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
   .live { width: 6px; height: 6px; border-radius: 50%; background: #22a35a; }
   .orb { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; color: #fff; font-size: 14px; flex: none; background: var(--navy); }
-  .beta { margin-left: auto; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; }
+  .beta { margin-left: 6px; vertical-align: 2px; font-size: 10.5px; font-weight: 600; letter-spacing: .06em; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px; }
   .chat-body { flex: 1; min-height: 0; padding: 16px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; scrollbar-width: thin; }
   .welcome { padding: 4px 2px 6px; }
   .welcome b { display: block; font-size: 15px; font-weight: 600; }
   .welcome p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
-  .try { font-size: 11.5px; color: var(--muted); font-weight: 500; text-transform: uppercase; letter-spacing: .08em; margin: 10px 0 2px; }
-  .q { border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; font-size: 13px; color: var(--ink2); background: #fff; text-align: left; transition: border-color .15s, background .15s; }
+  .try { font-size: 12px; color: var(--muted); font-weight: 500; margin: 10px 0 2px; }
+  .asks { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .q { border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; font-size: 13px; color: var(--ink2); background: #fff; text-align: left; transition: border-color .15s, background .15s; }
   button.q:hover:not(:disabled) { border-color: #c9cdd6; background: var(--hover); }
   .q:disabled { cursor: default; opacity: .7; }
   .bubble { max-width: 92%; padding: 9px 13px; border-radius: 14px; font-size: 13.5px; line-height: 1.45; }
@@ -96,14 +105,14 @@
   .dots { display: inline-flex; gap: 4px; } .dots i { width: 6px; height: 6px; border-radius: 50%; background: #9ca3af; animation: blink 1.2s infinite; }
   .dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; }
   @keyframes blink { 0%, 80%, 100% { opacity: .3; } 40% { opacity: 1; } }
-  .chat-foot { flex: none; padding: 12px; border-top: 1px solid var(--line); }
-  .chat-in { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 10px; padding: 4px 4px 4px 12px; transition: border-color .15s; }
+  .chat-foot { flex: none; padding: 12px; border-top: 1px solid var(--line2); }
+  .chat-in { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; padding: 5px 5px 5px 18px; background: #fafafb; transition: border-color .15s; }
   .chat-in:focus-within { border-color: var(--navy); }
   .chat-in input { flex: 1; min-width: 0; font: inherit; font-size: 14px; border: 0; outline: 0; background: none; padding: 6px 0; }
-  .chat-in button { width: 30px; height: 30px; border: 0; border-radius: 7px; background: var(--navy); color: #fff; display: grid; place-items: center; flex: none; }
+  .chat-in button { width: 34px; height: 34px; border: 0; border-radius: 50%; background: var(--navy); color: #fff; display: grid; place-items: center; flex: none; }
   .chat-in button svg { width: 15px; height: 15px; }
   .chat-in button:disabled { background: #d1d5db; cursor: default; }
-  .chat-note { font-size: 11.5px; color: var(--muted); margin-top: 8px; }
+  .chat-note { font-size: 11.5px; color: var(--muted); margin: 8px 6px 0; }
 
   /* key expiry warning (admins) */
   #keywarn { flex: none; margin-top: 14px; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border-radius: 10px; background: #fff8e6; border: 1px solid #f1dfae; color: #6b4f0f; font-size: 13.5px; }
@@ -227,12 +236,12 @@
   /* smaller screens: stack and let the page scroll */
   @media (max-width: 1000px), (max-height: 560px) {
     body { overflow: auto; } #app { height: auto; min-height: 100dvh; }
-    #home { grid-template-columns: 1fr; height: auto; } .chat { height: 540px; }
+    #home { grid-template-columns: 1fr; height: auto; } .left { overflow: visible; } .grow { flex-direction: column; } .chat { height: 540px; }
     .card.list { max-height: 70vh; } .keys { grid-template-columns: 1fr; } .ahead { flex-direction: column; align-items: flex-start; } .usearch { margin-left: 0; width: 100%; }
   }
-  .grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  @media (max-width: 700px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dock { grid-template-columns: 1fr; } .who, .top .t span { display: none; } }
+  @media (max-width: 700px) { .grid { grid-auto-flow: row; grid-template-columns: 1fr; } .app { flex: 1 1 100%; } .who, .top .t span { display: none; } }
   @media (max-width: 380px) { .grid { grid-template-columns: 1fr; } }
+
 </style>
 </head>
 <body>
@@ -269,19 +278,19 @@
         <div class="hero"><div class="date" id="today"></div><h1 id="hello">Good morning</h1><p>Your reports. Each opens in a new tab, signed in.</p></div>
         <div id="sections" style="display:contents"></div>
       </div>
-      <aside class="chat  card" aria-label="Ask GEMS AI">
-        <div class="chat-hd"><span class="orb">✦</span><div><b>Ask GEMS AI</b><span class="sub"><span class="live"></span>AI business assistant</span></div><span class="beta">BETA</span></div>
-        <div class="chat-body" id="chatBody" aria-live="polite">
-          <div class="welcome" id="chatHello"><b>How can I help?</b><p>Ask about leads, calls, visits, spend and admissions. Same data as your dashboards, for the campuses you can see.</p></div>
-          <div class="try" id="tryHd">Try asking</div>
-          <button class="q" type="button">Which campus has the lowest connect rate this week?</button>
-          <button class="q" type="button">How many walk-ins did we get yesterday?</button>
-          <button class="q" type="button">What is our cost per enrolment by channel?</button>
-        </div>
-        <div class="chat-foot">
-          <form class="chat-in" id="chatForm"><input id="chatQ" maxlength="500" placeholder="Ask anything…" autocomplete="off"><button id="chatGo" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>
-          <div class="chat-note" id="chatNote">Answers take about a minute. Read-only: it never changes the CRM.</div>
-        </div>
+      <aside class="chat card" aria-label="GEMS Pulse">
+      <div class="chat-hd"><span class="orb">✦</span><div><b>GEMS Pulse <span class="beta">BETA</span></b><span class="sub"><span class="live"></span>Ask your admissions data</span></div></div>
+      <div class="chat-body" id="chatBody" aria-live="polite">
+        <div class="welcome" id="chatHello"><b>How can I help?</b><p>Ask about leads, calls, visits, spend and admissions. Same data as your dashboards, for the campuses you can see.</p></div>
+        <div class="try" id="tryLbl">Try asking</div>
+        <div class="asks" id="tryHd"><button class="q" type="button">Which campus has the lowest connect rate this week?</button>
+        <button class="q" type="button">How many walk-ins did we get yesterday?</button>
+        <button class="q" type="button">What is our cost per enrolment by channel?</button></div>
+      </div>
+      <div class="chat-foot">
+        <form class="chat-in" id="chatForm"><input id="chatQ" maxlength="500" placeholder="Ask anything…" autocomplete="off"><button id="chatGo" aria-label="Send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>
+        <div class="chat-note" id="chatNote">Answers take about a minute. Read-only: it never changes the CRM.</div>
+      </div>
       </aside>
     </div>
 
@@ -354,7 +363,7 @@
     try { care = (await fetch("/gems-caredesk-dashboard/d/" + u.slice(0, 16) + ".enc", { method: "HEAD", cache: "no-store" })).ok; } catch (e) {}
     let gh = null;   // admins: the dashboards' GitHub token, used by the admin console (admin.js) to save logins
     if (entry.admin && entry.gh) try { gh = utf8(await crypto.subtle.decrypt({ name: "RSA-OAEP" }, pk, b64(entry.gh))); } catch (e) {}
-    let ask = null;   // Ask GEMS AI: GitHub token sealed to this login (gems-team-productivity ask/seal_token.py)
+    let ask = null;   // GEMS Pulse: GitHub token sealed to this login (gems-team-productivity ask/seal_token.py)
     if (entry.ask) try { ask = utf8(await crypto.subtle.decrypt({ name: "RSA-OAEP" }, pk, b64(entry.ask))); } catch (e) {}
     return { u, pk, name: inner.name, role: D.role, campuses: D.campuses || [], biz: D.biz ? D.biz.campuses || [] : null,
       calls, care, admin: !!entry.admin, manager: !!entry.manager, ask, gh, pkB64: entry.admin ? inner.pk : null, mkt: await mktLink(u, pk) };
@@ -429,34 +438,41 @@
   function tile({ title, text, href, ic, g, on }) {
     return h("a", Object.assign({ class: "tile card", onclick: on }, go(href)),
       h("div", { class: "row" }, icon(ic, g), h("span", { class: "go-arrow", "aria-hidden": "true" }, "↗")),
-      h("div", null, h("h3", null, title), h("p", null, text)));
+      h("div", { class: "txt" }, h("h3", null, title), h("p", null, text)));
   }
-  const app = ({ title, text, href, ic, g }) => h("a", Object.assign({ class: "app card" }, go(href)), icon(ic, g), h("div", { style: "min-width:0" }, h("b", null, title), h("span", null, text)));
+  const app = ({ title, text, href, ic, g }) => h("a", Object.assign({ class: "app card" }, go(href)), icon(ic, g), h("div", { style: "min-width:0" }, h("b", null, title), h("span", null, text)), h("span", { class: "go-arrow", "aria-hidden": "true" }, "↗"));
 
   function sections(M) {
     const all = M.admin || M.role === "corporate";
     const central = all || M.role === "central" || M.role === "counsellor";
     const school = M.admin || (M.role !== "central" && M.role !== "counsellor");
     const mkt = all || !!M.mkt, mktIn = () => mktSignIn(M);   // marketing: every login with campuses, limited to them
-    const main = [
-      central && tile({ title: "Central desk", text: "Central team calls and visits", href: dash({ tab: "central" }), ic: "phone", g: G.navy }),
-      school && tile({ title: "School calling", text: "Campus team calls and visits", href: dash({ tab: "school" }), ic: "school", g: G.maroon }),
-      M.biz && tile({ title: "Business", text: "Billing, walk-ins, funnel, targets", href: dash({ tab: "business" }), ic: "rupee", g: G.gold }),
-      M.calls && tile({ title: "Call audit", text: "Call scores and parents' voice", href: dash({ tab: "calls" }), ic: "head", g: G.teal }),
-      mkt && tile({ title: "Marketing audit", text: "Spend to enrolment by channel", href: "/gems-marketing-audit/", ic: "chart", g: G.violet, on: mktIn }),
-      mkt && tile({ title: "Marketing creatives", text: "Every ad with its results", href: "/gems-marketing-audit/creatives/", ic: "image", g: G.blue, on: mktIn }),
-      M.care && tile({ title: "CareDesk", text: "Parent feedback and response times", href: "/gems-caredesk-dashboard/", ic: "care", g: G.green }),
-      (M.admin || M.manager) && tile({ title: "Central Team Manager", text: "Agents on or off for new leads", href: "/team-manager/", ic: "team", g: G.slate }),
-      M.role === "counsellor" && tile({ title: "My auto dialler", text: "Start or pause your calling list", href: "/team-manager/", ic: "team", g: G.slate }),
-    ].filter(Boolean);
+    const T = {
+      central: central && tile({ title: "Central desk", text: "Central team calls and visits", href: dash({ tab: "central" }), ic: "phone", g: G.navy }),
+      school: school && tile({ title: "School calling", text: "Campus team calls and visits", href: dash({ tab: "school" }), ic: "school", g: G.maroon }),
+      biz: M.biz && tile({ title: "Business", text: "Billing, walk-ins, funnel, targets", href: dash({ tab: "business" }), ic: "rupee", g: G.gold }),
+      calls: M.calls && tile({ title: "Call audit", text: "Call scores and parents' voice", href: dash({ tab: "calls" }), ic: "head", g: G.teal }),
+      mkt: mkt && tile({ title: "Marketing audit", text: "Spend to enrolment by channel", href: "/gems-marketing-audit/", ic: "chart", g: G.violet, on: mktIn }),
+      cre: mkt && tile({ title: "Marketing creatives", text: "Every ad with its results", href: "/gems-marketing-audit/creatives/", ic: "image", g: G.blue, on: mktIn }),
+      care: M.care && tile({ title: "CareDesk", text: "Parent feedback and response times", href: "/gems-caredesk-dashboard/", ic: "care", g: G.green }),
+      ctm: (M.admin || M.manager) && tile({ title: "Central Team Manager", text: "Agents on or off for new leads", href: "/team-manager/", ic: "team", g: G.slate }),
+      dial: M.role === "counsellor" && tile({ title: "My auto dialler", text: "Start or pause your calling list", href: "/team-manager/", ic: "team", g: G.slate }),
+    };
+    // a group shows only the tiles this login can open, and hides when it has none; it is as wide as its tiles
+    const group = (name, keys) => {
+      const ts = keys.map((k) => T[k]).filter(Boolean);
+      return ts.length ? h("section", { class: "group", style: `flex:${ts.length} 1 0` }, h("h2", null, name), h("div", { class: "grid" }, ts)) : null;
+    };
+    const row = (...gs) => { gs = gs.filter(Boolean); return gs.length ? h("div", { class: "grow" }, gs) : null; };
     const learn = [
       app({ title: "Training Academy", text: "Exotel and CRM", href: "/gems-training-academy/", ic: "cap", g: G.blue }),
       app({ title: "Campus fact files", text: "Fees and facilities", href: "/gems-counsellor-training/campus-fact-files/", ic: "file", g: G.maroon }),
     ];
-    const grid = h("div", { class: "grid" }, main);
-    if (main.length > 6) grid.classList.add("four");   // seven or more reports: two rows of four, so the page still fits one screen
-    if (main.length < 5) grid.style.gridTemplateColumns = `repeat(${main.length === 4 ? 2 : main.length || 1}, minmax(0, 1fr))`;
-    return [h("h2", null, "Reports"), grid, h("div", { class: "dock-wrap" }, h("h2", null, "Training and reference"), h("div", { class: "dock" }, learn))];
+    const rows = [
+      row(group("Admissions productivity", ["biz", "school", "calls"]), group("Central desk management", ["central", "ctm", "dial"])),
+      row(group("Marketing", ["mkt", "cre"]), group("Help desk", ["care"])),
+    ].filter(Boolean);
+    return [h("div", { class: "groups" }, rows), h("div", { class: "dock-wrap" }, h("h2", null, "Training and reference"), h("div", { class: "dock" }, learn))];
   }
 
   function show(M = ME, preview) {
@@ -473,7 +489,7 @@
     if (M.admin && !preview) loadAdmin(M);
   }
 
-  // ---------- admin console (admin.js, loaded for admins only): users for every report, and the Ask GEMS AI keys ----------
+  // ---------- admin console (admin.js, loaded for admins only): users for every report, and the GEMS Pulse keys ----------
   function showAdmin(on) {
     $("#users").hidden = !on; $("#home").hidden = on; $("#accessBtn").setAttribute("aria-pressed", String(on));
     $("#accessBtn").textContent = on ? "Back to reports" : "Users";
@@ -491,11 +507,11 @@
     document.head.append(sc);
   }
 
-  // ---------- Ask GEMS AI: each question starts a GitHub Actions run (gems-team-productivity ask.yml) where Claude answers from the
-  // dashboard data with read-only tools, limited to this login. The question goes sealed to the Ask GEMS AI service key and the answer
+  // ---------- GEMS Pulse: each question starts a GitHub Actions run (gems-team-productivity ask.yml) where Claude answers from the
+  // dashboard data with read-only tools, limited to this login. The question goes sealed to the GEMS Pulse service key and the answer
   // comes back sealed to this login's key, so the public run log shows neither. ----------
   const ASK_REPO = "gemseducationindia/gems-team-productivity";
-  const ASK_PUB = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1Ljspc5sK1es3ItJBME8kOxkwDDuPedtWwPpdq582KbD8rCZAhEZ/kVtS3gODi2eAl/Y0Ic8PkfaZZdbBxs2MmvH2c6dyehoJDBwuMJE19sgot4ChkAR0JE/09pXeRIVID+vnyelAjiD6QmShlTHLNCULbywPyMbAz4S3woFW+WtZ+maLGHnIqM07NKYIqlwPpfVhmb1Q3cCKB1YqDv0TihWJ7ItTo7DmycWwvaQlySecWXgvbup7sEEMvrisac8/fpFnhcanWjP/wppqxUB0JC0M5wM4soyTXAjbi9V1q9vApQRHq5zSIFjY/13PjAXbeHJ2RoAKI426fDyULJKNQIDAQAB";   // Ask GEMS AI service login (logins.json "service": "ask-gems")
+  const ASK_PUB = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1Ljspc5sK1es3ItJBME8kOxkwDDuPedtWwPpdq582KbD8rCZAhEZ/kVtS3gODi2eAl/Y0Ic8PkfaZZdbBxs2MmvH2c6dyehoJDBwuMJE19sgot4ChkAR0JE/09pXeRIVID+vnyelAjiD6QmShlTHLNCULbywPyMbAz4S3woFW+WtZ+maLGHnIqM07NKYIqlwPpfVhmb1Q3cCKB1YqDv0TihWJ7ItTo7DmycWwvaQlySecWXgvbup7sEEMvrisac8/fpFnhcanWjP/wppqxUB0JC0M5wM4soyTXAjbi9V1q9vApQRHq5zSIFjY/13PjAXbeHJ2RoAKI426fDyULJKNQIDAQAB";   // GEMS Pulse service login (logins.json "service": "ask-gems")
   const chat = [];   // [{role, text}] this visit's conversation, sent along so follow-ups make sense
   let asking = false;
   const gh = (path, opt = {}) => fetch("https://api.github.com/repos/" + ASK_REPO + path, Object.assign({ cache: "no-store" }, opt, {
@@ -545,14 +561,14 @@
     const on = !!M.ask;
     $("#chatQ").disabled = $("#chatGo").disabled = !on;
     document.querySelectorAll("#chatBody .q").forEach((b) => { b.disabled = !on; b.onclick = () => ask(b.textContent); });
-    if (!on) $("#chatNote").textContent = "Ask GEMS AI isn't switched on for your login yet. Ask the admin to add you.";
+    if (!on) $("#chatNote").textContent = "GEMS Pulse isn't switched on for your login yet. Ask the admin to add you.";
     $("#chatForm").onsubmit = (e) => { e.preventDefault(); ask($("#chatQ").value); };
   }
   async function ask(q) {
     q = String(q || "").trim();
     if (!q || asking || !ME || !ME.ask) return;
     asking = true; $("#chatQ").value = ""; $("#chatGo").disabled = true;
-    document.querySelectorAll("#chatBody .q, #tryHd, #chatHello").forEach((x) => x.remove());
+    document.querySelectorAll("#chatBody .q, #tryHd, #tryLbl, #chatHello").forEach((x) => x.remove());
     bubble("me", esc(q));
     const wait = bubble("wait", '<span class="dots"><i></i><i></i><i></i></span><span>Looking at the data… <span class="t">0:00</span></span>');
     const t0 = Date.now(), tick = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); wait.querySelector(".t").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }, 1000);
@@ -560,7 +576,7 @@
       const id = hex(crypto.getRandomValues(new Uint8Array(10)));
       const sealed = await sealQ({ q, history: chat.slice(-4).map((m) => ({ role: m.role, text: m.text.slice(0, 1500) })) });
       const r = await gh("/actions/workflows/ask.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main", inputs: { id, u: ME.u, q: sealed } }) });
-      if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "Ask GEMS AI's access has expired. Tell the admin." : "Couldn't send the question (GitHub " + r.status + ").");
+      if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "GEMS Pulse's access has expired. Tell the admin." : "Couldn't send the question (GitHub " + r.status + ").");
       let ans = null;
       for (let i = 0; i < 80 && !ans; i++) {   // up to about 7 minutes
         await new Promise((res) => setTimeout(res, i < 6 ? 8000 : 5000));
