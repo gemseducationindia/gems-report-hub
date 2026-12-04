@@ -312,7 +312,9 @@
 
   function answer(question, ctx, last) {
     const q = " " + String(question || "").toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, " ").trim() + " ";
-    if (q.trim().length < 3 || AI_ONLY.test(q)) return null;
+    if (q.trim().length < 3) return null;
+    const I = insight(q, ctx); if (I) return I;
+    if (AI_ONLY.test(q)) return null;
     const D = ctx.prod, X = ctx.mkt, today = (D && D.today) || istToday();
     let ms = metrics(q);
     let per = period(q, today), by = groupOf(q);
@@ -442,6 +444,239 @@
       const asOf = src === "marketing" ? X.taken : D.generated ? nice(D.generated.slice(0, 10)) + ", " + D.generated.slice(11, 16) + " IST" : "";
       return { md, note: note + (asOf ? ` Data as of ${asOf}.` : ""), intent: { ms, per, by } };
     }
+  }
+
+  // ---------- business insights: the brief, pace against the 2027-28 plan, what changed and why, forecast ----------
+  // all from the login's own data (same scope as the dashboards), so it is instant and never shows another campus's numbers
+  const INSIGHT = /insight|how (are|is|am) (we|it|things|business|admissions|i|my \w+|\w+) (doing|going|performing|tracking)|how('s| is) (business|it going|everything|the season)|summar|overview|\bbrief\b|highlights?|snapshot|health ?check|status update|what should (i|we) (focus|worry|do|look)|\bfocus\b|concerns?\b|\brisks?\b|red flags?|problems?\b|on track|behind (plan|target)|ahead of (plan|target)|\bpace\b|forecast|projection|projected|will we (hit|meet|reach|make|achieve)|\bpredict|\bwhy\b|what('s| is) (wrong|going on|happening)|\bdrop|\bdipp?|declin|\bfell\b|falling|going down|\bcompar|\bvs\.?\b|versus|\btrends?\b|growth|week on week|month on month|\bwow\b|\bmom\b|changed?\b|better|worse|key numbers|kpis?\b|scorecard|dashboard summary|where do we stand|state of/;
+  const PLAN_END = "2027-04-30";
+  const pctTxt = (v) => (v == null ? "–" : (Math.round(v * 10) / 10).toString().replace(/\.0$/, "") + "%");
+  const chg = (a, b) => (b ? (100 * (a - b)) / b : a ? null : 0);
+  function arrow(a, b, lowGood) {
+    if (b == null) return "";
+    const c = chg(a, b);
+    if (c == null) return " (new)";
+    if (Math.abs(c) < 0.5) return " (flat)";
+    if (c >= 300) return ` (×${Math.round(a / b)})`;
+    const up = c > 0, good = lowGood ? !up : up;
+    return ` (${up ? "▲" : "▼"} ${Math.round(Math.abs(c))}%${good || Math.abs(c) < 10 ? "" : " ⚠"})`;
+  }
+  function daysIn(ym) { const [y, m] = ym.split("-").map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); }
+  function planShare(B, d) {   // % of the season target the monthly phasing expects by date d
+    let s = 0;
+    for (const [ym, p] of B.phase || []) {
+      if (ym < d.slice(0, 7)) s += p;
+      else if (ym === d.slice(0, 7)) s += (p * Number(d.slice(8, 10))) / daysIn(ym);
+    }
+    return Math.min(100, s);
+  }
+  function totals(C, per, want) {
+    const D = C.prod, X = C.mkt, t = {};
+    const add = (rows, keys) => { for (const r of rows) for (const k of keys) if (typeof r[k] === "number") t[k] = (t[k] || 0) + r[k]; };
+    if (D.biz) add(business(D, null, { ...per, by: null, want }), ["leads", "visits_booked", "walk_ins", "applications", "admissions", "billing", "hot", "warm"]);
+    else add(visits(D, null, { ...per, by: null, want }), ["visits_booked", "walk_ins"]);
+    add(calling(D, null, { ...per, by: null, want }), ["dials", "connects", "talk"]);
+    t.connect_rate = pct(t.connects || 0, t.dials || 0);
+    if (X) {
+      const m = marketing(X, { ...per, by: null, want }).reduce((a, r) => ({ spend: a.spend + r.spend, leads: a.leads + r.leads, admissions: a.admissions + r.admissions }), { spend: 0, leads: 0, admissions: 0 });
+      t.spend = m.spend; t.mkt_leads = m.leads; t.cpl = m.leads && m.spend ? m.spend / m.leads : null; t.cac = m.admissions && m.spend ? m.spend / m.admissions : null;
+    }
+    return t;
+  }
+  function prevOf(per) {
+    if (per.from.endsWith("-01") && /month|november|december|january|february|march|april|may|june|july|august|september|october/i.test(per.label || "")) {
+      const t = new Date(per.from + "T00:00:00Z"); t.setUTCMonth(t.getUTCMonth() - 1); const f = iso(t);
+      const len = Math.round((new Date(per.to) - new Date(per.from)) / 864e5);
+      const end = addDays(f, Math.min(len, daysIn(f.slice(0, 7)) - 1));
+      return { from: f, to: end, label: "same days the month before" };
+    }
+    const len = Math.round((new Date(per.to) - new Date(per.from)) / 864e5) + 1;
+    return { from: addDays(per.from, -len), to: addDays(per.from, -1), label: `the ${len} days before` };
+  }
+  function paceRows(D, want) {   // per campus: admissions so far, what the plan expects by today, the gap, and what each remaining week needs
+    const B = D.biz, today = D.today || istToday(), share = planShare(B, today);
+    const weeksLeft = Math.max(1, (new Date(PLAN_END) - new Date(today)) / (7 * 864e5));
+    const since28 = addDays(today, -27);
+    const rows = [];
+    for (const [ci, n] of B.tgt || []) {
+      if (want && !want.includes(B.campuses[ci])) continue;
+      let got = 0, last28 = 0;
+      for (const [cj, , , d] of B.deals) if (cj === ci && inRange(d, SEASON, today)) { got++; if (d >= since28) last28++; }
+      const exp = (n * share) / 100;
+      rows.push({ key: short(B.campuses[ci]), target: n, got, exp, gap: got - exp, need: Math.max(0, (n - got) / weeksLeft), rate: last28 / 4 });
+    }
+    return { rows, share, weeksLeft };
+  }
+  const W = (n) => (n >= 10 ? Math.round(n) : Math.round(n * 10) / 10).toString();
+
+  function insight(q, C) {
+    const D = C.prod, X = C.mkt;
+    if (!D || !INSIGHT.test(q)) return null;
+    const today = D.today || istToday(), yday = addDays(today, -1);
+    const names = [...new Set([...(D.campuses || []), ...((D.biz && D.biz.campuses) || []), ...((X && X.campuses) || [])])];
+    const want = campusesIn(q, names);
+    const other = (campusesIn(q, Object.keys(SHORT)) || []).filter((n) => !names.includes(n));
+    if (other.length && !(want || []).length) return { md: `${other.map(short).join(", ")} isn't on your login, so I can only answer for ${names.length ? names.map(short).join(", ") : "the central desk"}.`, note: "" };
+    const where = want ? want.map(short).join(", ") : (D.biz && D.biz.campuses.length === 1 ? short(D.biz.campuses[0]) : D.role === "central" ? "Central desk" : names.length && names.length <= 3 ? names.map(short).join(", ") : "All your campuses");
+    const asOf = D.generated ? ` Data as of ${nice(D.generated.slice(0, 10))}, ${D.generated.slice(11, 16)} IST.` : "";
+    const ms = metrics(q).filter((k) => !["fees", "transport", "facilities", "target", "untouched"].includes(k) || k === "target");
+    const kind = /forecast|projection|projected|will we|\bpredict|on track|\bpace\b|behind (plan|target)|ahead of (plan|target)/.test(q) || (ms.includes("target") && !/\bwhy\b/.test(q)) ? "pace"
+      : /\bwhy\b|what('s| is) (wrong|going on|happening)|\bdrop|\bdipp?|declin|\bfell\b|falling|going down/.test(q) ? "why"
+      : ms.length && /\bcompar|\bvs\.?\b|versus|\btrends?\b|growth|week on week|month on month|\bwow\b|\bmom\b|changed?\b|better|worse/.test(q) ? "compare"
+      : "brief";
+    if (kind === "compare" && /\b(by|per|each|across) (campus|channel|grade|counsell?or)|(meta|google) (vs|versus) (meta|google)|central (vs|versus)/.test(q)) return null;   // a breakdown, not a change over time
+    let per = period(q, today);
+    const L7 = { from: addDays(today, -7), to: yday, label: "last 7 days" };
+    const out = (md, note) => ({ md, note: (note || "") + asOf, intent: { ms, per, by: null } });
+    const NAME = { leads: "Leads", visits_booked: "Visits booked", walk_ins: "Walk-ins", applications: "Applications", admissions: "New admissions", billing: "Billing",
+      dials: "Dials", connects: "Connects", connect_rate: "Connect rate", talk: "Talk time", spend: "Marketing spend", mkt_leads: "Marketing leads", cpl: "Cost per lead", cac: "Cost per enrolment", hot: "Hot", warm: "Warm" };
+    const F = (k, v) => (k === "connect_rate" ? pctTxt(v) : k === "mkt_leads" ? fmt("leads", v) : fmt(k, v));
+    const LOW_GOOD = ["cpl", "cac"];
+
+    // ---- pace against the plan, and where the season will land ----
+    if (kind === "pace") {
+      if (!D.biz || !(D.biz.tgt || []).length) return null;
+      const { rows, share, weeksLeft } = paceRows(D, want);
+      if (!rows.length) return null;
+      const T = rows.reduce((a, r) => ({ target: a.target + r.target, got: a.got + r.got, exp: a.exp + r.exp, need: a.need + r.need, rate: a.rate + r.rate }), { target: 0, got: 0, exp: 0, need: 0, rate: 0 });
+      const gap = T.got - T.exp, proj = T.got + T.rate * weeksLeft, planRatio = T.exp ? T.got / T.exp : null;
+      const lines = [
+        `**${where}: ${inr(T.got)} of ${inr(T.target)} admissions (${pctTxt(pct(T.got, T.target))}).** The monthly plan expects **${Math.round(T.exp)}** by today (${pctTxt(share)} of target), so you are **${Math.abs(Math.round(gap))} ${gap >= 0 ? "ahead" : "behind"}**.`,
+        `- **Pace:** ${W(T.rate)} a week over the last 4 weeks. To reach target by 30 Apr you need **${W(T.need)} a week** for the next ${Math.round(weeksLeft)} weeks.`,
+        `- **If the last 4 weeks' pace holds:** about **${inr(Math.round(proj))}** by 30 Apr (${pctTxt(pct(proj, T.target))} of target).`,
+        planRatio != null && T.exp >= 1 ? `- **If you keep delivering ${Math.round(planRatio * 100)}% of plan each month:** about **${inr(Math.round(T.target * Math.min(planRatio, 3)))}** by 30 Apr.` : null,
+      ].filter(Boolean);
+      if (rows.length > 1) {
+        rows.sort((a, b) => a.gap - b.gap);
+        lines.push("", "| Campus | Done | Plan by today | Gap | Need / week | Last 4 wks / week |", "|---|---|---|---|---|---|",
+          ...rows.map((r) => `| ${r.key} | ${inr(r.got)} | ${Math.round(r.exp)} | ${r.gap >= 0 ? "+" : "−"}${Math.abs(Math.round(r.gap))} | ${W(r.need)} | ${W(r.rate)} |`));
+        const worst = rows[0], best = rows[rows.length - 1];
+        if (worst.gap < -0.5) lines.push("", `Biggest gap: **${worst.key}** (${Math.abs(Math.round(worst.gap))} behind plan). Best: **${best.key}** (${best.gap >= 0 ? Math.round(best.gap) + " ahead" : Math.abs(Math.round(best.gap)) + " behind"}).`);
+      }
+      return out(lines.join("\n"), "Plan = 2027-28 targets with the monthly phasing (Nov 15%, Dec 20%, Jan 25%, Feb 20%, Mar 10%, Apr 10%). Admission = blocking fee paid.");
+    }
+
+    // ---- what changed: this period against the one before, or a weekly trend ----
+    if (kind === "compare") {
+      if (/\btrends?\b|week on week|\bwow\b/.test(q) && !per) {
+        const keys = ms.filter((k) => NAME[k] || k === "leads").slice(0, 2);
+        if (!keys.length) return null;
+        const start = monday(addDays(today, -7 * 7)), rows = [];
+        for (let w = 0; w < 8; w++) { const a = addDays(start, 7 * w), b = addDays(a, 6) > today ? today : addDays(a, 6); rows.push({ a, b, t: totals(C, { from: a, to: b }, want) }); }
+        const k0 = keys[0];
+        const lines = [`**${NAME[k0] || k0}, week by week (${where}).**`, "", `| Week | ${keys.map((k) => NAME[k]).join(" | ")} | Change |`, `|---|${keys.map(() => "---").join("|")}|---|`];
+        rows.forEach((r, i) => lines.push(`| w/c ${nice(r.a)}${r.b === today && i === 7 ? " (so far)" : ""} | ${keys.map((k) => F(k, r.t[k] || 0)).join(" | ")} | ${i && !(r.b === today && i === 7) ? arrow(r.t[k0] || 0, rows[i - 1].t[k0] || 0, LOW_GOOD.includes(k0)).replace(/[()]/g, "").trim() || "–" : "–"} |`));
+        const full = rows.slice(4, 7).map((r) => r.t[k0] || 0), early = rows.slice(1, 4).map((r) => r.t[k0] || 0);
+        const s = (x) => x.reduce((a, b) => a + b, 0);
+        lines.push("", `Last 3 full weeks: **${F(k0, s(full))}** against **${F(k0, s(early))}** in the 3 before${arrow(s(full), s(early), LOW_GOOD.includes(k0))}.`);
+        return out(lines.join("\n"), "This week is still running, so it is not part of the 3-week comparison.");
+      }
+      per = per || L7;
+      const prev = prevOf(per), A = totals(C, per, want), B = totals(C, prev, want);
+      let keys = ms.filter((k) => k in NAME || k === "leads");
+      if (keys.includes("cpl") || keys.includes("cac")) keys = ["spend", ...keys];
+      if (keys.includes("connect_rate")) keys = ["dials", "connects", "connect_rate"];
+      if (!keys.length) return null;
+      const lines = [`**${where}: ${per.label} (${span(per.from, per.to)}) against ${prev.label} (${span(prev.from, prev.to)}).**`, "", "| | Now | Before | Change |", "|---|---|---|---|",
+        ...keys.map((k) => `| ${NAME[k]} | ${F(k, A[k] ?? 0)} | ${F(k, B[k] ?? 0)} | ${k === "connect_rate" ? ((A[k] || 0) - (B[k] || 0) >= 0 ? "▲ " : "▼ ") + Math.abs(Math.round(((A[k] || 0) - (B[k] || 0)) * 10) / 10) + " pts" : arrow(A[k] || 0, B[k] || 0, LOW_GOOD.includes(k)).replace(/[()]/g, "").trim() || "–"} |`)];
+      return out(lines.join("\n"), "");
+    }
+
+    // ---- why: walk down the funnel and find the stage that moved ----
+    if (kind === "why") {
+      per = per || L7;
+      const prev = prevOf(per), A = totals(C, per, want), B = totals(C, prev, want);
+      const stages = (D.biz ? ["leads", "walk_ins", "applications", "admissions"] : ["visits_booked", "walk_ins"]).concat(["dials", "connect_rate"]).concat(X ? ["mkt_leads", "cpl"] : []);
+      const lines = [`**${where}: ${per.label} (${span(per.from, per.to)}) against ${prev.label}.**`];
+      const moves = [];
+      for (const k of stages) {
+        const a = A[k] || 0, b = B[k] || 0;
+        const c = k === "connect_rate" ? a - b : chg(a, b);
+        if (c == null) continue;
+        moves.push({ k, a, b, c, bad: LOW_GOOD.includes(k) ? c > 0 : c < 0 });
+        lines.push(`- ${NAME[k]}: **${F(k, a)}** vs ${F(k, b)}${k === "connect_rate" ? ` (${c >= 0 ? "▲" : "▼"} ${Math.abs(Math.round(c * 10) / 10)} pts${c < -2 ? " ⚠" : ""})` : arrow(a, b, LOW_GOOD.includes(k))}`);
+      }
+      // conversion: the campus against the rest, season so far
+      const S = { from: SEASON, to: today };
+      if (D.biz && want) {
+        const me = totals(C, S, want), all = totals(C, S, null);
+        const w1 = pct(me.walk_ins || 0, me.leads || 0), w0 = pct(all.walk_ins || 0, all.leads || 0), a1 = pct(me.admissions || 0, me.walk_ins || 0), a0 = pct(all.admissions || 0, all.walk_ins || 0);
+        lines.push("", `**Season conversion, ${where} vs all your campuses:** lead → walk-in **${pctTxt(w1)}** vs ${pctTxt(w0)}; walk-in → admission **${pctTxt(a1)}** vs ${pctTxt(a0)}.`);
+        if (w1 != null && w0 != null && w1 < w0 - 3) moves.push({ k: "conv_walk", bad: true, c: -50 });
+        if (a1 != null && a0 != null && a1 < a0 - 3) moves.push({ k: "conv_adm", bad: true, c: -50 });
+      }
+      const FUN = ["mkt_leads", "leads", "visits_booked", "walk_ins", "applications", "admissions"], askedAt = FUN.indexOf(ms.find((k) => FUN.includes(k)));
+      const upstream = (k) => askedAt < 0 || !FUN.includes(k) || FUN.indexOf(k) <= askedAt;   // "why are walk-ins down" is never caused by admissions
+      const bad = moves.filter((m) => m.bad && upstream(m.k) && (m.k === "connect_rate" ? m.c < -2 : m.k.startsWith("conv") || (Math.abs(m.c) >= 10 && Math.max(m.a, m.b) >= 5))).sort((x, y) => (x.k.startsWith("conv") ? -1 : 0) || Math.abs(y.c) - Math.abs(x.c));
+      const SAY = { leads: "fewer leads are coming in", mkt_leads: "marketing is bringing fewer leads", walk_ins: "fewer leads are turning into walk-ins", applications: "fewer walk-ins are applying",
+        admissions: "fewer admissions are closing", dials: "the team is calling less", connect_rate: "fewer calls are connecting", cpl: "leads cost more", visits_booked: "fewer visits are being booked",
+        conv_walk: "leads convert to walk-ins below your average", conv_adm: "walk-ins convert to admissions below your average" };
+      const asked = ms.find((k) => stages.includes(k)), am = moves.find((m) => m.k === asked);
+      const head = [];
+      if (am && !am.bad && am.c > 0) head.push(`${NAME[asked]} aren't down: **${F(asked, am.a)}** against ${F(asked, am.b)} the period before.`.replace("aren't", /s$/.test(NAME[asked]) ? "aren't" : "isn't"));
+      if (D.biz && /behind|target|plan|slow|low/.test(q)) {
+        const { rows } = paceRows(D, want);
+        if (rows.length) { const T = rows.reduce((x, r) => ({ got: x.got + r.got, exp: x.exp + r.exp, need: x.need + r.need, rate: x.rate + r.rate }), { got: 0, exp: 0, need: 0, rate: 0 });
+          head.push(`**Against plan:** ${T.got} admissions vs ${Math.round(T.exp)} expected by today. Doing ${W(T.rate)} a week, need ${W(T.need)}.`); }
+      }
+      head.push(bad.length ? `${am && !am.bad && am.c > 0 ? "Still worth watching:" : "Most likely:"} **${SAY[bad[0].k]}**${bad[1] ? `, and ${SAY[bad[1].k]}` : ""}.` : "Nothing dropped more than 10% against the period before.");
+      lines.splice(1, 0, ...head, "");
+      return out(lines.join("\n"), "Compares each funnel step with the period before. ⚠ = moved the wrong way.");
+    }
+
+    // ---- the brief ----
+    const A = totals(C, L7, want), B = totals(C, prevOf(L7), want), S = totals(C, { from: SEASON, to: today }, want);
+    const lines = [`**Business brief: ${where}.**`], focus = [];
+    if (D.biz && (D.biz.tgt || []).length) {
+      const { rows, weeksLeft } = paceRows(D, want);
+      if (rows.length) {
+        const T = rows.reduce((a, r) => ({ target: a.target + r.target, got: a.got + r.got, exp: a.exp + r.exp, need: a.need + r.need, rate: a.rate + r.rate }), { target: 0, got: 0, exp: 0, need: 0, rate: 0 });
+        const gap = T.got - T.exp;
+        lines.push(`- **Target:** ${inr(T.got)} of ${inr(T.target)} (${pctTxt(pct(T.got, T.target))}). Plan by today ${Math.round(T.exp)}, so **${Math.abs(Math.round(gap))} ${gap >= 0 ? "ahead" : "behind"}**. Need ${W(T.need)} a week, doing ${W(T.rate)}.`);
+        if (T.rate < T.need * 0.8) focus.push(`Admissions pace is ${W(T.rate)} a week against ${W(T.need)} needed for ${Math.round(weeksLeft)} weeks.`);
+        if (rows.length > 1) {
+          rows.sort((a, b) => a.gap - b.gap);
+          const w = rows[0], b = rows[rows.length - 1];
+          lines.push(`- **Behind plan most:** ${w.key} (${w.got} vs ${Math.round(w.exp)}). **Best:** ${b.key} (${b.got} vs ${Math.round(b.exp)}).`);
+          if (w.gap < -2) focus.push(`${w.key} is ${Math.abs(Math.round(w.gap))} admissions behind plan.`);
+        }
+      }
+    }
+    if (D.biz) {
+      lines.push(`- **Last 7 days:** ${inr(A.leads || 0)} leads${arrow(A.leads || 0, B.leads || 0)}, ${inr(A.walk_ins || 0)} walk-ins${arrow(A.walk_ins || 0, B.walk_ins || 0)}, ${inr(A.applications || 0)} applications${arrow(A.applications || 0, B.applications || 0)}, ${inr(A.admissions || 0)} admissions${arrow(A.admissions || 0, B.admissions || 0)}.`);
+      lines.push(`- **Season conversion:** lead → walk-in ${pctTxt(pct(S.walk_ins || 0, S.leads || 0))}, walk-in → admission ${pctTxt(pct(S.admissions || 0, S.walk_ins || 0))}. Billing ${rupees(S.billing || 0)}.`);
+      if ((B.leads || 0) >= 20 && chg(A.leads || 0, B.leads || 0) <= -15) focus.push(`Leads are down ${Math.round(-chg(A.leads, B.leads))}% on the week before.`);
+      if ((B.walk_ins || 0) >= 5 && chg(A.walk_ins || 0, B.walk_ins || 0) <= -20) focus.push(`Walk-ins are down ${Math.round(-chg(A.walk_ins, B.walk_ins))}% on the week before.`);
+      if (!want && D.biz.campuses.length > 1) {   // weakest walk-in → admission conversion, among campuses with enough walk-ins
+        const per = D.biz.campuses.map((c) => ({ c, t: totals(C, { from: SEASON, to: today }, [c]) })).filter((x) => (x.t.walk_ins || 0) >= 15);
+        const avg = pct(S.admissions || 0, S.walk_ins || 0);
+        const lo = per.map((x) => ({ k: short(x.c), v: pct(x.t.admissions || 0, x.t.walk_ins || 0), n: x.t.walk_ins })).sort((a, b) => a.v - b.v)[0];
+        if (lo && avg != null && lo.v < avg - 5) { lines.push(`- **Weakest walk-in → admission:** ${lo.k} ${pctTxt(lo.v)} (${lo.n} walk-ins) vs ${pctTxt(avg)} overall.`); focus.push(`Walk-ins at ${lo.k} convert at ${pctTxt(lo.v)} vs ${pctTxt(avg)} overall.`); }
+      }
+      let hot = 0, warm = 0;
+      for (const [ci, , , , , pipe] of D.biz.leads) if (!want || want.includes(D.biz.campuses[ci])) { if (pipe === "H") hot++; else if (pipe === "W") warm++; }
+      if (hot || warm) { lines.push(`- **Pipeline now:** ${inr(hot)} hot and ${inr(warm)} warm leads open.`); if (hot) focus.push(`Push the ${inr(hot)} hot leads to apply.`); }
+    } else {
+      lines.push(`- **Last 7 days:** ${inr(A.visits_booked || 0)} visits booked${arrow(A.visits_booked || 0, B.visits_booked || 0)}, ${inr(A.walk_ins || 0)} walk-ins${arrow(A.walk_ins || 0, B.walk_ins || 0)}.`);
+    }
+    lines.push(`- **Calling, last 7 days:** ${inr(A.dials || 0)} dials${arrow(A.dials || 0, B.dials || 0)}, connect rate ${pctTxt(A.connect_rate)} (was ${pctTxt(B.connect_rate)}), talk time ${fmt("talk", A.talk || 0)}.`);
+    if ((B.dials || 0) >= 100 && chg(A.dials || 0, B.dials || 0) <= -15) focus.push(`Calling is down ${Math.round(-chg(A.dials, B.dials))}% on the week before.`);
+    if (A.connect_rate != null && B.connect_rate != null && A.connect_rate < B.connect_rate - 3) focus.push(`Connect rate fell to ${pctTxt(A.connect_rate)} from ${pctTxt(B.connect_rate)}.`);
+    const bk = books(D, { by: null, want }).reduce((a, r) => ({ open: a.open + r.open, untouched: a.untouched + r.untouched }), { open: 0, untouched: 0 });
+    if (bk.untouched) { lines.push(`- **Untouched leads now:** ${inr(bk.untouched)} of ${inr(bk.open)} open.`); if (bk.untouched >= 10) focus.push(`Call the ${inr(bk.untouched)} untouched leads.`); }
+    if (X) {
+      const L30 = { from: addDays(today, -30), to: yday }, P30 = prevOf(L30);
+      const m = totals(C, L30, want), p = totals(C, P30, want);
+      if (m.spend) {
+        lines.push(`- **Marketing, last 30 days:** ${rupees(m.spend)} spend, ${inr(m.mkt_leads || 0)} leads, cost per lead ${rupees(m.cpl)}${p.cpl ? arrow(m.cpl, p.cpl, true) : ""}.`);
+        if (p.cpl && m.cpl > p.cpl * 1.2) focus.push(`Cost per lead is up ${Math.round(chg(m.cpl, p.cpl))}% on the 30 days before.`);
+        const ch = marketing(X, { ...L30, by: "channel", want }).filter((r) => r.leads >= 10 && r.cpl);
+        if (ch.length > 1) { ch.sort((a, b) => a.cpl - b.cpl); lines.push(`- **Cheapest leads:** ${ch[0].key} at ${rupees(ch[0].cpl)}. **Dearest:** ${ch[ch.length - 1].key} at ${rupees(ch[ch.length - 1].cpl)}.`); }
+      }
+    }
+    if (focus.length) lines.push("", "**Focus now**", ...focus.slice(0, 4).map((f) => "- " + f));
+    else lines.push("", "Nothing is off track this week.");
+    return out(lines.join("\n"), "Last 7 days = up to yesterday, against the 7 days before. ⚠ = moved the wrong way. Business tab rules.");
   }
 
   // ---------- how to use the CRM and Exotel: the Training Academy's lessons, searched in the browser ----------
