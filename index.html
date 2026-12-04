@@ -350,12 +350,14 @@
     const D = JSON.parse(await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
     let calls = false;
     try { calls = (await fetch("/gems-call-audit/p/" + u.slice(0, 16) + ".enc", { method: "HEAD", cache: "no-store" })).ok; } catch (e) {}
+    let care = false;   // CareDesk dashboard: a file exists only for logins with CareDesk campuses (gems-caredesk-dashboard build.py)
+    try { care = (await fetch("/gems-caredesk-dashboard/d/" + u.slice(0, 16) + ".enc", { method: "HEAD", cache: "no-store" })).ok; } catch (e) {}
     let gh = null;   // admins: the dashboards' GitHub token, used by the admin console (admin.js) to save logins
     if (entry.admin && entry.gh) try { gh = utf8(await crypto.subtle.decrypt({ name: "RSA-OAEP" }, pk, b64(entry.gh))); } catch (e) {}
     let ask = null;   // Ask GEMS AI: GitHub token sealed to this login (gems-team-productivity ask/seal_token.py)
     if (entry.ask) try { ask = utf8(await crypto.subtle.decrypt({ name: "RSA-OAEP" }, pk, b64(entry.ask))); } catch (e) {}
     return { u, pk, name: inner.name, role: D.role, campuses: D.campuses || [], biz: D.biz ? D.biz.campuses || [] : null,
-      calls, admin: !!entry.admin, manager: !!entry.manager, ask, gh, pkB64: entry.admin ? inner.pk : null, mkt: await mktLink(u, pk) };
+      calls, care, admin: !!entry.admin, manager: !!entry.manager, ask, gh, pkB64: entry.admin ? inner.pk : null, mkt: await mktLink(u, pk) };
   }
   // ---------- marketing audit + Marketing creatives: every hub login has a linked marketing login for its own campuses
   // (gems-marketing-audit hub_sync.py). Its session key is sealed to this login in /gems-marketing-audit/hub.json; putting it in the
@@ -412,6 +414,7 @@
     book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21V5"/>',
     cap: '<path d="M2 9l10-5 10 5-10 5zM6 11v5c3 2.5 9 2.5 12 0v-5"/>',
     file: '<path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6"/>',
+    care: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M12 15.5s-3.5-2-3.5-4.3A1.9 1.9 0 0 1 12 10a1.9 1.9 0 0 1 3.5 1.2c0 2.3-3.5 4.3-3.5 4.3z"/>',
     image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/>',
   };
   const icon = (name, g) => h("div", { class: "ic", style: `background:${g[1]};color:${g[0]}`,
@@ -442,6 +445,7 @@
       M.calls && tile({ title: "Call audit", text: "Call scores and parents' voice", href: dash({ tab: "calls" }), ic: "head", g: G.teal }),
       mkt && tile({ title: "Marketing audit", text: "Spend to enrolment by channel", href: "/gems-marketing-audit/", ic: "chart", g: G.violet, on: mktIn }),
       mkt && tile({ title: "Marketing creatives", text: "Every ad with its results", href: "/gems-marketing-audit/creatives/", ic: "image", g: G.blue, on: mktIn }),
+      M.care && tile({ title: "CareDesk", text: "Parent feedback and response times", href: "/gems-caredesk-dashboard/", ic: "care", g: G.green }),
       (M.admin || M.manager) && tile({ title: "Central Team Manager", text: "Agents on or off for new leads", href: "/team-manager/", ic: "team", g: G.slate }),
       M.role === "counsellor" && tile({ title: "My auto dialler", text: "Start or pause your calling list", href: "/team-manager/", ic: "team", g: G.slate }),
     ].filter(Boolean);
