@@ -190,6 +190,19 @@
   .row input:focus, .fld input:focus { border-color: var(--navy); }
   .steps { margin: 0 0 12px; padding-left: 20px; color: var(--ink2); font-size: 13.5px; display: grid; gap: 4px; }
   .steps a { color: var(--navy); text-decoration: underline; } .steps code { font-size: 12.5px; background: #f3f4f6; padding: 1px 5px; border-radius: 4px; }
+  /* admin Usage tab */
+  .ukpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; flex: none; }
+  .ukpi { border-radius: 12px; padding: 12px 16px; } .ukpi .l { font-size: 12.5px; color: var(--muted); }
+  .ukpi .v { font-size: 24px; font-weight: 600; letter-spacing: -.02em; margin-top: 2px; } .ukpi .v small { font-size: 14px; color: var(--muted); font-weight: 500; }
+  .ukpi .v.bad { color: var(--maroon); } .ukpi .s { font-size: 12px; color: var(--muted); }
+  .ucols { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 12px; }
+  .ucols .utable td.num, .ucols .utable th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .mut { color: var(--muted); } small.mut { font-size: 12px; }
+  .uside { min-height: 0; display: flex; flex-direction: column; gap: 12px; overflow: auto; }
+  .uside .card { border-radius: 12px; padding-bottom: 6px; } .uside h3 { font-size: 13px; font-weight: 600; margin: 0; padding: 12px 14px; border-bottom: 1px solid var(--line2); }
+  .ubar { display: flex; align-items: center; gap: 10px; padding: 6px 14px; font-size: 13px; } .ubar .t { width: 130px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ubar i { display: block; height: 6px; background: var(--navy); border-radius: 3px; } .ubar .c { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .feed > div { padding: 6px 14px; font-size: 12.5px; border-bottom: 1px solid var(--line2); } .feed > div:last-child { border-bottom: 0; } .feed b { font-weight: 600; }
   .lead { margin: 0; color: var(--ink2); font-size: 13.5px; max-width: 760px; flex: none; }
   .keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; flex: none; }
   .card.key { border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; }
@@ -408,6 +421,7 @@
       if (!entry) throw new Error("no user");
       const raw = await derive(entry, $("#pass").value);
       ME = await unlock(u, entry, raw);
+      usage.track("in", null, ME.u);
       ls.set(SESSION, JSON.stringify({ u, k: toB64(raw) })); ls.set(STAMP, String(Date.now()));
       $("#pass").value = "";
       show();
@@ -441,11 +455,11 @@
     violet: ["#4b3a9a", "#f0eef8"], slate: ["#3c4766", "#f0f1f4"], green: ["#1d7f4a", "#ebf5ef"], blue: ["#1f5fbf", "#ebf1fa"] };
 
   function tile({ title, text, href, ic, g, on }) {
-    return h("a", Object.assign({ class: "tile card", onclick: on }, go(href)),
+    return h("a", Object.assign({ class: "tile card", onclick: on, "data-r": title }, go(href)),
       h("div", { class: "row" }, icon(ic, g), h("span", { class: "go-arrow", "aria-hidden": "true" }, "↗")),
       h("div", { class: "txt" }, h("h3", null, title), h("p", null, text)));
   }
-  const app = ({ title, text, href, ic, g }) => h("a", Object.assign({ class: "app card" }, go(href)), icon(ic, g), h("div", { style: "min-width:0" }, h("b", null, title), h("span", null, text)), h("span", { class: "go-arrow", "aria-hidden": "true" }, "↗"));
+  const app = ({ title, text, href, ic, g }) => h("a", Object.assign({ class: "app card", "data-r": title }, go(href)), icon(ic, g), h("div", { style: "min-width:0" }, h("b", null, title), h("span", null, text)), h("span", { class: "go-arrow", "aria-hidden": "true" }, "↗"));
 
   function sections(M) {
     const all = M.admin || M.role === "corporate";
@@ -490,7 +504,7 @@
     $("#hello").textContent = (hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening") + (first && !/^(admin|corporate)$/i.test(first) ? ", " + first : "");
     $("#sections").replaceChildren(...sections(M));
     $("#accessBtn").hidden = !M.admin;
-    if (!preview) { setupChat(M); mktCheck(M).then(() => mktSignIn(M)); }
+    if (!preview) { setupChat(M); mktCheck(M).then(() => mktSignIn(M)); usage.start(M); }
     if (M.admin && !preview) loadAdmin(M);
   }
 
@@ -606,6 +620,45 @@
     try { const w = new Worker("howto-worker.js"); w.onmessage = (e) => { res(e.data && e.data.ok ? e.data.docs : null); w.terminate(); }; w.onerror = () => res(null); }
     catch (e) { res(null); }
   });
+  // ---------- usage log (gems-team-productivity hub-usage.yml + ask/usage.mjs): sign-ins, report tiles opened, Pulse questions.
+  // Kept in this browser and sent in small batches, sealed to the GEMS Pulse service key; saved sealed to the admins (Admin → Usage).
+  // Only what is done here on the hub counts: a dashboard opened from its own link is not seen. ----------
+  const usage = (() => {
+    const Q = "gems-hub-usage", VISIT = "gems-hub-visit", NEW_VISIT = 30 * 60e3;
+    const read = () => { try { return JSON.parse(ls.get(Q)) || []; } catch (e) { return []; } };
+    let timer = null, sending = false;
+    function track(e, r, u) {
+      u = u || (ME && ME.u); if (!u) return;
+      const q = read().filter((x) => x.u === u).slice(-150);
+      q.push(Object.assign({ at: new Date().toISOString(), u, e }, r ? { r } : {}));
+      ls.set(Q, JSON.stringify(q));
+      if (e === "open" || e === "ask") ls.set(VISIT, String(Date.now()));
+      clearTimeout(timer); timer = setTimeout(flush, e === "in" ? 3000 : 20000);
+    }
+    async function flush(keepalive) {
+      if (sending || !ME || !ME.ask) return;
+      const q = read().filter((x) => x.u === ME.u); if (!q.length) return;
+      sending = true;
+      try {
+        const ev = await sealQ({ ev: q.map(({ at, e, r }) => (r ? { at, e, r } : { at, e })) });
+        const r = await gh("/actions/workflows/hub-usage.yml/dispatches", { method: "POST", keepalive: !!keepalive,
+          body: JSON.stringify({ ref: "main", inputs: { u: ME.u, e: ev } }) });
+        if (r.ok) { const sent = new Set(q.map((x) => x.at + x.e)); ls.set(Q, JSON.stringify(read().filter((x) => !sent.has(x.at + x.e)))); }
+      } catch (e) {} finally { sending = false; }
+    }
+    function start(M) {
+      // a new visit when the page opens after 30 minutes away (a fresh sign-in already counts as one)
+      const last = +ls.get(VISIT) || 0, signedIn = read().some((x) => x.u === M.u && x.e === "in" && Date.now() - Date.parse(x.at) < 60e3);
+      if (!signedIn && Date.now() - last > NEW_VISIT) track("visit");
+      ls.set(VISIT, String(Date.now()));
+      if (start.done) return; start.done = true;
+      document.addEventListener("click", (ev) => { const a = ev.target.closest && ev.target.closest("a[data-r]"); if (a) track("open", a.dataset.r); }, true);
+      addEventListener("pagehide", () => { if (read().length) flush(true); });
+      flush();
+    }
+    return { track, start, flush };
+  })();
+
   async function logInstant(q) {   // GEMS Pulse log (gems-team-productivity pulse-log.yml): admins see what people ask
     if (!ME.ask) return;
     try { await gh("/actions/workflows/pulse-log.yml/dispatches", { method: "POST", body: JSON.stringify({ ref: "main", inputs: { u: ME.u, q: await sealQ({ q }) } }) }); } catch (e) {}
@@ -615,6 +668,7 @@
   async function ask(q, full) {
     q = String(q || "").trim();
     if (!q || asking || !ME) return;
+    if (!full) usage.track("ask");
     asking = true; $("#chatQ").value = ""; $("#chatGo").disabled = true;
     document.querySelectorAll("#chatBody .q, #tryHd, #tryLbl, #chatHello").forEach((x) => x.remove());
     if (!full) bubble("me", esc(q));

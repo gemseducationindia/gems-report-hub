@@ -244,6 +244,7 @@
       const e = L[u]; if (!e) throw new Error("That login was removed");
       Object.assign(e, sealed.fields);
       if (fresh) { e.pub = fresh.pub; if (S.id === "prod") { if (X.ME.ask) e.ask = await wrapFor(fresh.pub, enc(X.ME.ask)); else delete e.ask; } }
+      else if (S.id === "prod" && X.ME.ask && !e.ask && e.pub) e.ask = await wrapFor(e.pub, enc(X.ME.ask));   // GEMS Pulse + usage log for a login that had no token
       e.meta = await sealMeta(adminsOf(L), { name, pk, pw: pass });
     }, "Set a password");
     A.keys[u] = pk; A.pw[u] = pass;
@@ -677,16 +678,111 @@
     ];
   }
 
+  // ---------- Usage: who signs in to the hub, which reports they open, who hasn't used it (gems-team-productivity ask/usage.mjs) ----------
+  const U = { rows: null, loading: false, err: null, f: "all", q: "", who: null };
+  async function loadUsage() {
+    const tok = X.ME.ask; if (!tok) throw new Error("This login has no GEMS Pulse token.");
+    const S = STORES.prod, A = { u: X.ME.u, pk: X.ME.pk }, out = [];
+    const months = [0, 1, 2].map((i) => { const d = new Date(Date.now() + 330 * 60e3); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - i); return d.toISOString().slice(0, 7); });
+    await Promise.all(months.map(async (m) => {
+      const r = await api(S, `/contents/usage/${m}.json?ref=ask-answers&t=${Date.now()}`, { headers: { Accept: "application/vnd.github.raw" } }, tok);
+      if (r.status === 404) return;
+      if (!r.ok) throw new Error("GitHub " + r.status);
+      const d = await openMeta(A, await r.json()); if (d && d.rows) out.push(...d.rows);
+    }));
+    if (!K.prod || !K.prod.names) { K.prod = await load(S); }
+    return out.sort((a, b) => (a.at < b.at ? 1 : -1));
+  }
+  const IST = (iso, o) => new Date(iso).toLocaleString("en-GB", Object.assign({ timeZone: "Asia/Kolkata" }, o));
+  function ago(iso) {
+    const d = (x) => IST(x, { year: "numeric", month: "2-digit", day: "2-digit" });
+    const t = IST(iso, { hour: "numeric", minute: "2-digit", hour12: true }).replace(" ", "\u00a0");
+    if (d(iso) === d(new Date())) return "Today " + t;
+    if (d(iso) === d(new Date(Date.now() - 864e5))) return "Yesterday " + t;
+    return IST(iso, { day: "numeric", month: "short" }) + ", " + t;
+  }
+  const ACT = { in: "signed in", visit: "opened the hub", open: "opened", ask: "asked GEMS Pulse a question" };
+  function usageView() {
+    if (!U.rows && !U.loading && !U.err) { U.loading = true; loadUsage().then((r) => { U.rows = r; U.loading = false; render(); }, (e) => { U.err = e.message; U.loading = false; render(); }); }
+    if (U.err) return [h("div", { class: "card empty" }, "Couldn't load usage: " + U.err)];
+    if (!U.rows || !K.prod) return [h("div", { class: "card empty" }, "Loading usage…")];
+    const R = U.rows, A = K.prod, now = Date.now(), D30 = now - 30 * 864e5, D7 = now - 7 * 864e5;
+    const name = (u) => A.names[u] || "login " + String(u).slice(0, 6);
+    const since = R.length ? R[R.length - 1].at : null;
+    const people = Object.entries(A.logins).filter(([, e]) => !e.service && !e.hub).map(([u, e]) => {
+      const mine = R.filter((r) => r.u === u), m30 = mine.filter((r) => Date.parse(r.at) >= D30);
+      const ins = mine.filter((r) => r.e === "in" || r.e === "visit"), opens30 = m30.filter((r) => r.e === "open"), lastOpen = mine.find((r) => r.e === "open");
+      const top = {}; opens30.forEach((r) => { top[r.r] = (top[r.r] || 0) + 1; });
+      const last = mine[0] ? Date.parse(mine[0].at) : 0;
+      return { u, name: name(u), mine, lastIn: ins[0], lastAny: last, signIns: m30.filter((r) => r.e === "in" || r.e === "visit").length,
+        opens: opens30.length, asks: m30.filter((r) => r.e === "ask").length, lastOpen, top: Object.entries(top).sort((a, b) => b[1] - a[1])[0],
+        st: !last ? (e.ask ? "never" : "off") : last >= D7 ? "active" : "idle", idle: last ? Math.floor((now - last) / 864e5) : null, noTok: !e.ask };
+    }).sort((a, b) => b.lastAny - a.lastAny || a.name.localeCompare(b.name));
+
+    if (U.who) {   // one person's history
+      const p = people.find((x) => x.u === U.who) || { name: name(U.who), mine: R.filter((r) => r.u === U.who) };
+      return [
+        h("div", { class: "row" }, h("button", { class: "btn", onclick: () => { U.who = null; render(); } }, "← All people"), h("p", { class: "lead", style: "margin-left:8px" }, h("b", null, p.name), ` · ${p.mine.length} event${p.mine.length === 1 ? "" : "s"} in the last 90 days`)),
+        h("div", { class: "card list" }, h("table", { class: "utable" }, h("thead", null, h("tr", null, h("th", null, "When"), h("th", null, "What"))),
+          h("tbody", null, p.mine.length ? p.mine.map((r) => h("tr", null, h("td", { style: "white-space:nowrap;color:var(--muted);width:200px" }, ago(r.at)),
+            h("td", null, r.e === "open" ? ["Opened ", h("b", null, r.r)] : ACT[r.e][0].toUpperCase() + ACT[r.e].slice(1)))) : h("tr", null, h("td", { class: "empty", colspan: "2" }, "Nothing yet."))))),
+      ];
+    }
+
+    const n = (st) => people.filter((p) => p.st === st).length;
+    const opens30 = R.filter((r) => r.e === "open" && Date.parse(r.at) >= D30), asks30 = R.filter((r) => r.e === "ask" && Date.parse(r.at) >= D30).length;
+    const act30 = people.filter((p) => p.lastAny >= D30).length;
+    const kpi = (l, v, s, cls) => h("div", { class: "card ukpi" }, h("div", { class: "l" }, l), h("div", { class: "v" + (cls ? " " + cls : "") }, v), h("div", { class: "s" }, s));
+    const kpis = h("div", { class: "ukpis" },
+      kpi("Active last 7 days", [String(n("active")), h("small", null, " / " + people.length)], "used the hub at least once"),
+      kpi("Active last 30 days", String(act30), people.length ? Math.round((100 * act30) / people.length) + "% of logins" : ""),
+      kpi("Never used", String(n("never")), since ? "since tracking began " + IST(since, { day: "numeric", month: "short" }) : "tracking has just started", n("never") ? "bad" : ""),
+      kpi("Reports opened, 30 days", String(opens30.length), asks30 + " Pulse question" + (asks30 === 1 ? "" : "s")));
+
+    const q = U.q.trim().toLowerCase();
+    const list = people.filter((p) => U.f === "all" || p.st === U.f).filter((p) => !q || p.name.toLowerCase().includes(q));
+    const search = h("input", { type: "search", placeholder: "Search people", value: U.q });
+    search.oninput = () => { U.q = search.value; const pos = search.selectionStart; render(); const el = $(".usearch input", root); el.focus(); el.setSelectionRange(pos, pos); };
+    const F = [["all", "All", people.length], ["active", "Active", n("active")], ["idle", "Idle", n("idle")], ["never", "Never", n("never")]].concat(n("off") ? [["off", "Not tracked", n("off")]] : []);
+    const tools = h("div", { class: "utools" },
+      h("div", { class: "seg small" }, F.map(([k, label, c]) => h("button", { class: U.f === k ? "on" : "", onclick: () => { U.f = k; render(); } }, label, h("span", { class: "c" }, String(c))))),
+      h("label", { class: "usearch" }, search),
+      h("button", { class: "btn", onclick: () => { U.rows = null; U.err = null; render(); } }, "Refresh"));
+    const status = (p) => p.st === "active" ? h("span", { class: "pill ok" }, "Active") : p.st === "idle" ? h("span", { class: "pill warn" }, "Idle " + p.idle + " days")
+      : p.st === "off" ? h("span", { class: "pill unknown", title: "This login has no GEMS Pulse token, so its use can't be logged. Set its password again on the Dashboards tab to switch it on." }, "Not tracked")
+      : h("span", { class: "pill bad" }, "Never used");
+    const td = (x, cls) => h("td", { class: cls || "", style: "white-space:nowrap" }, x);
+    const rows = list.map((p) => h("tr", { style: "cursor:pointer", title: "See " + p.name + "'s history", onclick: () => { U.who = p.u; render(); } },
+      h("td", null, h("b", { style: "font-weight:500" }, p.name), p.noTok && p.st !== "off" ? h("span", { class: "tag", style: "margin-left:6px", title: "This login has no GEMS Pulse token now, so new use isn't logged." }, "not tracked") : null),
+      td(p.lastIn ? ago(p.lastIn.at) : "Never"), td(String(p.signIns), "num"), td(String(p.opens), "num"),
+      td(p.lastOpen ? [p.lastOpen.r, h("small", { class: "mut" }, " " + ago(p.lastOpen.at))] : "–"), td(p.top ? p.top[0] : "–"), td(status(p))));
+    const table = h("div", { class: "card list" }, h("table", { class: "utable" },
+      h("thead", null, h("tr", null, h("th", null, "Person"), h("th", null, "Last sign-in"), h("th", { class: "num" }, "Sign-ins 30d"), h("th", { class: "num" }, "Opens 30d"),
+        h("th", null, "Last report opened"), h("th", null, "Most used"), h("th", null, "Status"))),
+      h("tbody", null, rows.length ? rows : h("tr", null, h("td", { class: "empty", colspan: "7" }, "No one here.")))));
+
+    const byR = {}; opens30.forEach((r) => { byR[r.r] = (byR[r.r] || 0) + 1; });
+    const top = Object.entries(byR).sort((a, b) => b[1] - a[1]).slice(0, 8), max = top.length ? top[0][1] : 1;
+    const side = h("div", { class: "uside" },
+      h("div", { class: "card" }, h("h3", null, "Most opened reports, 30 days"),
+        top.length ? top.map(([r, c]) => h("div", { class: "ubar" }, h("span", { class: "t" }, r), h("i", { style: `width:${Math.max(4, Math.round((110 * c) / max))}px` }), h("span", { class: "c" }, String(c))))
+          : h("div", { class: "ubar mut" }, "No reports opened yet.")),
+      h("div", { class: "card feed" }, h("h3", null, "Latest activity"),
+        R.slice(0, 12).map((r) => h("div", null, h("b", null, name(r.u)), " " + ACT[r.e] + (r.e === "open" ? " " + r.r : ""), h("span", { class: "mut" }, " · " + ago(r.at)))),
+        R.length ? null : h("div", { class: "mut" }, "Nothing yet. Activity shows here from now on.")));
+    return [kpis, tools, h("div", { class: "ucols" }, table, side)];
+  }
+
   function render() {
     if (!root || root.hidden) return;
-    const tabs = [["prod", "Dashboards"], ["mkt", "Marketing audit"], ["keys", "Keys"], ["pulse", "Pulse questions"]];
+    const tabs = [["prod", "Dashboards"], ["mkt", "Marketing audit"], ["keys", "Keys"], ["pulse", "Pulse questions"], ["usage", "Usage"]];
     const head = h("div", { class: "ahead" },
-      h("div", null, h("div", { class: "date" }, "Admin"), h("h1", null, V.tab === "keys" ? "Keys" : V.tab === "pulse" ? "Pulse questions" : "Users"),
-        h("p", null, V.tab === "keys" ? "The keys that keep GEMS Pulse and user management working." : V.tab === "pulse" ? "What people ask GEMS Pulse, and how it answered. Only admins can read this." : "Add people, choose what they see, and set or look up their passwords.")),
+      h("div", null, h("div", { class: "date" }, "Admin"), h("h1", null, V.tab === "keys" ? "Keys" : V.tab === "pulse" ? "Pulse questions" : V.tab === "usage" ? "Usage" : "Users"),
+        h("p", null, V.tab === "keys" ? "The keys that keep GEMS Pulse and user management working." : V.tab === "pulse" ? "What people ask GEMS Pulse, and how it answered. Only admins can read this." : V.tab === "usage" ? "Who signs in, what they open, and who hasn't used the hub. Only admins can see this." : "Add people, choose what they see, and set or look up their passwords.")),
       h("div", { class: "seg" }, tabs.map(([k, label]) => h("button", { class: V.tab === k ? "on" : "", onclick: () => { if (V.busy) return; V.tab = k; V.view = "list"; V.msg = null; V.newPass = null; render(); } }, label))));
     const parts = [head];
     const m = msgBar(); if (m) parts.push(m);
-    parts.push(...(V.tab === "keys" ? keysView() : V.tab === "pulse" ? pulseView() : usersView(STORES[V.tab])));
+    parts.push(...(V.tab === "keys" ? keysView() : V.tab === "pulse" ? pulseView() : V.tab === "usage" ? usageView() : usersView(STORES[V.tab])));
     root.replaceChildren(h("div", { class: "adm" }, ...parts));
   }
   function open(tab) { if (tab) V.tab = tab; V.view = "list"; X.showAdmin(true); render(); }
