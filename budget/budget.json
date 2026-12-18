@@ -1,0 +1,16 @@
+{
+  "note": "Total digital marketing budget approved per school, in rupees, net of GST. Spend is counted from 'since'. Edit here to change a budget.",
+  "since": "2026-09-01",
+  "schools": [
+    { "campus": "GEMS Millennium School - Gurugram",    "city": "Gurugram",    "school": "GEMS Millennium School",    "google": 800000, "meta": 1700000 },
+    { "campus": "GEMS Modern Academy - Kochi",          "city": "Kochi",       "school": "GEMS Modern Academy",       "google": 800000, "meta": 1700000 },
+    { "campus": "GEMS Millennium School - Kochi",       "city": "Kochi",       "school": "GEMS Millennium School",    "google": 800000, "meta": 1700000 },
+    { "campus": "GEMS School of Excellence - Jodhpur",  "city": "Jodhpur",     "school": "GEMS School of Excellence", "google": 800000, "meta": 1700000 },
+    { "campus": "GEMS School of Excellence - Lucknow",  "city": "Lucknow",     "school": "GEMS School of Excellence", "google": 800000, "meta": 1700000 },
+    { "campus": "GEMS Millennium School - Varanasi",    "city": "Varanasi",    "school": "GEMS Millennium School",    "google": 800000, "meta": 1700000 },
+    { "campus": "GEMS Millennium School - Vikhroli",    "city": "Vikhroli",    "school": "GEMS Millennium School",    "google": 800000, "meta": 1700000 },
+    { "campus": "GEMS Millennium School - Kalyan",      "city": "Kalyan",      "school": "GEMS Millennium School",    "google": 800000, "meta": 1700000 },
+    { "campus": "GEMS Millennium School - Indirapuram", "city": "Indirapuram", "school": "GEMS Millennium School",    "google": 800000, "meta": 1700000 },
+    { "campus": "GEMS Modern Academy - Coimbatore",     "city": "Coimbatore",  "school": "GEMS Modern Academy",       "google": 800000, "meta": 1700000 }
+  ]
+}
