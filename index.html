@@ -473,6 +473,7 @@
       calls: M.calls && tile({ title: "Call audit", text: "Call scores and parents' voice", href: dash({ tab: "calls" }), ic: "head", g: G.teal }),
       mkt: mkt && tile({ title: "Marketing audit", text: "Spend to enrolment by channel", href: "/gems-marketing-audit/", ic: "chart", g: G.violet, on: mktIn }),
       cre: mkt && tile({ title: "Marketing creatives", text: "Every ad with its results", href: "/gems-marketing-audit/creatives/", ic: "image", g: G.blue, on: mktIn }),
+      bud: all && tile({ title: "Budget vs spend", text: "Approved vs utilised, by school", href: "/gems-report-hub/budget/", ic: "rupee", g: G.gold }),   // Admin + Corporate only
       care: M.care && tile({ title: "CareDesk", text: "Parent feedback and response times", href: "/gems-caredesk-dashboard/", ic: "care", g: G.green }),
       ctm: (M.admin || M.manager) && tile({ title: "Central Team Manager", text: "Agents on or off for new leads", href: "/team-manager/", ic: "team", g: G.slate }),
       dial: M.role === "counsellor" && tile({ title: "My auto dialler", text: "Start or pause your calling list", href: "/team-manager/", ic: "team", g: G.slate }),
@@ -489,7 +490,7 @@
     ];
     const rows = [
       row(group("Admissions productivity", ["biz", "school", "calls"]), group("Central desk management", ["central", "ctm", "dial"])),
-      row(group("Marketing", ["mkt", "cre"]), group("Help desk", ["care"])),
+      row(group("Marketing", ["mkt", "cre", "bud"]), group("Help desk", ["care"])),
     ].filter(Boolean);
     return [h("div", { class: "groups" }, rows), h("div", { class: "dock-wrap" }, h("h2", null, "Training and reference"), h("div", { class: "dock" }, learn))];
   }

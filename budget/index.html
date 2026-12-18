@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Marketing budget vs utilisation · GEMS Reports Hub</title>
+<link rel="icon" href="../favicon.png">
+<style>
+  :root { --navy: #1b2a5c; --ink: #111827; --ink2: #374151; --muted: #6b7280; --line: #e5e7eb; --line2: #f0f1f3; --bg: #f5f5f7; --card: #fff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
+  [hidden] { display: none !important; }
+  a { color: inherit; }
+  .wrap { max-width: 1360px; margin: 0 auto; padding: 0 clamp(16px, 2.6vw, 40px) 40px; }
+  .top { display: flex; align-items: center; gap: 10px; height: 60px; border-bottom: 1px solid #e3e3e8; }
+  .top img { width: 28px; height: 28px; } .top .t { font-size: 14px; } .top .t b { font-weight: 600; } .top .t span { color: var(--muted); margin-left: 6px; }
+  .top .r { margin-left: auto; display: flex; gap: 6px; }
+  .pill { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: #fff; font: inherit; font-size: 13px; color: var(--ink2); cursor: pointer; display: inline-flex; align-items: center; text-decoration: none; }
+  .pill:hover { background: #f0f1f3; }
+  h1 { font-size: 26px; letter-spacing: -.02em; font-weight: 600; margin: 26px 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .kpi span { display: block; font-size: 12px; color: var(--muted); } .kpi b { display: block; font-size: 22px; font-weight: 600; letter-spacing: -.02em; margin-top: 2px; }
+  .kpi i { font-style: normal; font-size: 12px; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; min-width: 1100px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 9px 10px; border-bottom: 1px solid var(--line2); text-align: right; white-space: nowrap; }
+  th { font-size: 12px; font-weight: 600; color: var(--ink2); background: #fafafb; }
+  thead tr:first-child th { border-bottom: 1px solid var(--line); }
+  th.g { text-align: center; border-left: 1px solid var(--line); }
+  td.l, th.l { text-align: left; } td.b, th.b { border-left: 1px solid var(--line); }
+  tbody tr:hover td { background: #fbfbfc; }
+  tfoot td { font-weight: 600; background: #f7f8fb; border-bottom: 0; }
+  .bar { display: inline-block; width: 46px; height: 6px; border-radius: 3px; background: var(--line2); vertical-align: middle; margin-left: 6px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--navy); }
+  .muted { color: var(--muted); }
+  .msg { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 28px; margin-top: 30px; max-width: 560px; }
+  .msg b { display: block; font-size: 16px; margin-bottom: 6px; }
+  .foot { color: var(--muted); font-size: 12px; margin-top: 10px; }
+  @media (max-width: 800px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <img src="../logo.png" alt="GEMS">
+    <div class="t"><b>GEMS Education India</b><span>Reports Hub · Marketing</span></div>
+    <div class="r"><button class="pill" id="dl" hidden>Download Excel</button><a class="pill" href="../">Reports Hub</a></div>
+  </header>
+  <div id="state" class="msg">Loading…</div>
+  <div id="rep" hidden>
+    <h1>Budget approved vs utilisation</h1>
+    <p class="sub" id="sub"></p>
+    <div class="kpis" id="kpis"></div>
+    <div class="card"><table id="tbl"></table></div>
+    <div class="foot" id="foot"></div>
+  </div>
+</div>
+<script>
+(() => {
+  "use strict";
+  // Signed in from the Reports Hub (same site): the hub session opens the login's marketing audit file, which the
+  // marketing dashboard's nightly refresh rebuilds (Meta + Google Ads APIs). Budgets come from budget.json.
+  // Only Admin and Corporate logins see this report.
+  const BASE = "/gems-team-productivity/", MKT = "/gems-marketing-audit/";
+  const SESSION = "gems-productivity-session", STAMP = "gems-hub-signed-in", HOURS = 12;
+  const $ = (s) => document.querySelector(s);
+  const ls = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const utf8 = (b) => new TextDecoder().decode(b);
+  const OAEP = { name: "RSA-OAEP", hash: "SHA-256" };
+  const get = async (p) => { const r = await fetch(p + (p.includes("?") ? "&" : "?") + "t=" + Date.now(), { cache: "no-store" }); if (!r.ok) throw new Error(p + " " + r.status); return r; };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  function stop(title, text, link) {
+    $("#state").hidden = false; $("#rep").hidden = true;
+    $("#state").innerHTML = `<b>${esc(title)}</b>${esc(text)}` + (link ? ` <a href="../">Open the Reports Hub</a>.` : "");
+  }
+  async function openFile(base, entry, raw) {   // a dashboard login's own data file (same as the hub's unlock)
+    const kek = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+    const kb = b64(entry.key);
+    const inner = JSON.parse(utf8(await crypto.subtle.decrypt({ name: "AES-GCM", iv: kb.slice(0, 12) }, kek, kb.slice(12))));
+    const pk = await crypto.subtle.importKey("pkcs8", b64(inner.pk), OAEP, false, ["decrypt"]);
+    const b = new Uint8Array(await (await get(base + entry.file)).arrayBuffer());
+    const k = await crypto.subtle.importKey("raw", await crypto.subtle.decrypt({ name: "RSA-OAEP" }, pk, b.slice(0, 256)), "AES-GCM", false, ["decrypt"]);
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(256, 268) }, k, b.slice(268));
+    const D = JSON.parse(await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
+    return { pk, D };
+  }
+
+  const L = (r) => (r / 1e5).toFixed(2) + " L";
+  const P = (a, b) => (b ? (100 * a) / b : 0);
+  const pct = (v) => v.toFixed(1) + "%";
+  const bar = (v) => `<span class="bar"><i style="width:${Math.min(100, v)}%"></i></span>`;
+  const fmtDay = (d) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+  function render(B, X) {
+    const ci = new Map(X.campuses.map((c, i) => [c, i]));
+    const chOf = (n) => (/google/i.test(n) ? "google" : /meta|facebook|instagram/i.test(n) ? "meta" : null);
+    const chs = X.channels.map(chOf);
+    const used = new Map(B.schools.map((s) => [s.campus, { google: 0, meta: 0 }]));
+    let upto = "";
+    for (const [d, c, ch, sp] of X.spend) {
+      if (d < B.since || !sp) continue;
+      const k = chs[ch], u = used.get(X.campuses[c]);
+      if (!k || !u) continue;
+      u[k] += sp; if (d > upto) upto = d;
+    }
+    const rows = B.schools.map((s) => {
+      const u = used.get(s.campus), ap = { google: s.google, meta: s.meta, total: s.google + s.meta };
+      const ut = { google: u.google, meta: u.meta, total: u.google + u.meta };
+      return { s, ap, ut, missing: !ci.has(s.campus) };
+    });
+    const T = rows.reduce((t, r) => { for (const k of ["google", "meta", "total"]) { t.ap[k] += r.ap[k]; t.ut[k] += r.ut[k]; } return t; },
+      { ap: { google: 0, meta: 0, total: 0 }, ut: { google: 0, meta: 0, total: 0 } });
+    const K = ["google", "meta", "total"];
+    const cells = (r) => K.map((k, i) => `<td${i ? "" : ' class="b"'}>${L(r.ap[k])}</td>`).join("") +
+      K.map((k, i) => `<td${i ? "" : ' class="b"'}>${L(r.ut[k])}</td>`).join("") +
+      K.map((k, i) => `<td${i ? "" : ' class="b"'}>${L(r.ap[k] - r.ut[k])}</td>`).join("") +
+      K.map((k, i) => `<td${i ? "" : ' class="b"'}>${pct(P(r.ut[k], r.ap[k]))}${k === "total" ? bar(P(r.ut[k], r.ap[k])) : ""}</td>`).join("");
+    const grp = (t) => `<th class="g" colspan="3">${t}</th>`;
+    const sub3 = '<th class="b">Google</th><th>Meta</th><th>Total</th>';
+    $("#tbl").innerHTML =
+      `<thead><tr><th class="l" colspan="3"></th>${grp("Total budget approved")}${grp("Utilised till date")}${grp("Remaining")}${grp("% utilised")}</tr>` +
+      `<tr><th class="l">#</th><th class="l">City</th><th class="l">Campus</th>${sub3.repeat(4)}</tr></thead><tbody>` +
+      rows.map((r, i) => `<tr><td class="l muted">${i + 1}</td><td class="l">${esc(r.s.city)}</td><td class="l">${esc(r.s.school)}</td>${cells(r)}</tr>`).join("") +
+      `</tbody><tfoot><tr><td class="l"></td><td class="l"></td><td class="l">Total</td>${cells(T)}</tr></tfoot>`;
+    const k = (t, v, s) => `<div class="kpi"><span>${t}</span><b>${v}</b><i>${s}</i></div>`;
+    $("#kpis").innerHTML = k("Approved", L(T.ap.total), `Google ${L(T.ap.google)} · Meta ${L(T.ap.meta)}`) +
+      k("Utilised", L(T.ut.total), `Google ${L(T.ut.google)} · Meta ${L(T.ut.meta)}`) +
+      k("Remaining", L(T.ap.total - T.ut.total), `Google ${L(T.ap.google - T.ut.google)} · Meta ${L(T.ap.meta - T.ut.meta)}`) +
+      k("% utilised", pct(P(T.ut.total, T.ap.total)), `Google ${pct(P(T.ut.google, T.ap.google))} · Meta ${pct(P(T.ut.meta, T.ap.meta))}`);
+    $("#sub").textContent = `Spend from ${fmtDay(B.since)} to ${upto ? fmtDay(upto) : "today"}, excl. GST, ₹ lakhs. Live from the marketing dashboard (Meta + Google Ads APIs, refreshed every morning).`;
+    $("#foot").textContent = "Same spend as the Marketing audit. Budget: Google ₹8 L + Meta ₹17 L per school.";
+    $("#state").hidden = true; $("#rep").hidden = false;
+    // Excel download: the same table as a CSV (opens in Excel)
+    $("#dl").hidden = false;
+    $("#dl").onclick = () => {
+      const n = (v) => (v / 1e5).toFixed(2), q = (v) => (v / 100).toFixed(4);
+      const head = ["#", "City", "Campus"].concat(...["Approved", "Utilised", "Remaining"].map((g) => K.map((x) => `${g} ${x === "meta" ? "Meta" : x[0].toUpperCase() + x.slice(1)} (L)`)), K.map((x) => `% Utilised ${x === "meta" ? "Meta" : x[0].toUpperCase() + x.slice(1)}`));
+      const line = (r, a, b, c) => [a, b, c].concat(K.map((x) => n(r.ap[x])), K.map((x) => n(r.ut[x])), K.map((x) => n(r.ap[x] - r.ut[x])), K.map((x) => q(P(r.ut[x], r.ap[x]))));
+      const all = [head].concat(rows.map((r, i) => line(r, i + 1, r.s.city, r.s.school)), [line(T, "", "", "Total")]);
+      const csv = "\ufeff" + all.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+      a.download = `Marketing Budget vs Utilisation ${new Date().toLocaleDateString("en-GB").replace(/\//g, "-")}.csv`;
+      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    };
+  }
+
+  window.GEMSBUDGET_RENDER = render;   // design preview with sample data
+  (async () => {
+    if (location.hash === "#preview") return;
+    let s = null; try { s = JSON.parse(ls(SESSION)); } catch (e) {}
+    const t = +ls(STAMP);
+    if (!s || !s.u || !s.k || (t && Date.now() - t > HOURS * 3600e3)) return stop("Please sign in", "Sign in on the Reports Hub first, then open this report from the Marketing section.", true);
+    try {
+      const entry = (await (await get(BASE + "users.json")).json())[s.u];
+      if (!entry) return stop("Please sign in", "Your sign-in has changed. Sign in on the Reports Hub again.", true);
+      const me = await openFile(BASE, entry, b64(s.k));
+      if (!(entry.admin || me.D.role === "corporate")) return stop("No access", "This report is open to Admin and Corporate logins only.", true);
+      const hub = (await (await get(MKT + "hub.json")).json())[s.u];
+      if (!hub) return stop("Marketing data not linked", "This login has no marketing audit link yet. It is added at the next morning refresh.", true);
+      const link = JSON.parse(utf8(await crypto.subtle.decrypt({ name: "RSA-OAEP" }, me.pk, b64(hub))));
+      const idx = (await (await get(MKT + "users.json")).json())[link.u];
+      if (!idx) return stop("Marketing data not linked", "The linked marketing login was not found.", true);
+      const [B, X] = await Promise.all([get("budget.json").then((r) => r.json()), openFile(MKT, idx, b64(link.k)).then((x) => x.D)]);
+      render(B, X);
+    } catch (e) { console.error(e); stop("Could not load", "Something went wrong opening the data. Reload the page, or sign in on the Reports Hub again.", true); }
+  })();
+})();
+</script>
+</body>
+</html>
