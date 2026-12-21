@@ -621,27 +621,48 @@
     try { const w = new Worker("howto-worker.js"); w.onmessage = (e) => { res(e.data && e.data.ok ? e.data.docs : null); w.terminate(); }; w.onerror = () => res(null); }
     catch (e) { res(null); }
   });
-  // ---------- usage log (gems-team-productivity hub-usage.yml + ask/usage.mjs): sign-ins, report tiles opened, Pulse questions.
+  // ---------- usage log (gems-team-productivity hub-usage.yml + ask/usage.mjs): sign-ins, report tiles opened, Pulse questions, with the IP address of each.
   // Kept in this browser and sent in small batches, sealed to the GEMS Pulse service key; saved sealed to the admins (Admin → Usage).
   // Only what is done here on the hub counts: a dashboard opened from its own link is not seen. ----------
   const usage = (() => {
     const Q = "gems-hub-usage", VISIT = "gems-hub-visit", NEW_VISIT = 30 * 60e3;
     const read = () => { try { return JSON.parse(ls.get(Q)) || []; } catch (e) { return []; } };
     let timer = null, sending = false;
+    // the public IP address each event came from (Admin → Usage shows it). A browser can't see its own public address,
+    // so it asks a free "what is my IP" service; re-checked every 10 minutes (Wi-Fi ↔ mobile data changes it).
+    const IPK = "gems-hub-ip", IP_TTL = 10 * 60e3, IPRE = /^[0-9a-f.:]{3,45}$/i;
+    let ipP = null;
+    const ipNow = () => { try { const c = JSON.parse(ls.get(IPK)); return c && Date.now() - c.t < IP_TTL ? c.ip : null; } catch (e) { return null; } };
+    function getIp() {
+      const c = ipNow(); if (c) return Promise.resolve(c);
+      return ipP || (ipP = (async () => {
+        for (const [url, pick] of [["https://api64.ipify.org?format=json", (t) => JSON.parse(t).ip], ["https://api.ipify.org?format=json", (t) => JSON.parse(t).ip], ["https://icanhazip.com/", (t) => t]]) {
+          try {
+            const r = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(4000) });
+            const ip = r.ok && String(pick(await r.text()) || "").trim();
+            if (ip && IPRE.test(ip)) { ls.set(IPK, JSON.stringify({ ip, t: Date.now() })); return ip; }
+          } catch (e) {}
+        }
+        return null;
+      })().finally(() => { ipP = null; }));
+    }
     function track(e, r, u) {
       u = u || (ME && ME.u); if (!u) return;
-      const q = read().filter((x) => x.u === u).slice(-150);
-      q.push(Object.assign({ at: new Date().toISOString(), u, e }, r ? { r } : {}));
+      const q = read().filter((x) => x.u === u).slice(-150), ip = ipNow();
+      q.push(Object.assign({ at: new Date().toISOString(), u, e }, r ? { r } : {}, ip ? { ip } : {}));
+      if (!ip) getIp();
       ls.set(Q, JSON.stringify(q));
       if (e === "open" || e === "ask") ls.set(VISIT, String(Date.now()));
       clearTimeout(timer); timer = setTimeout(flush, e === "in" ? 3000 : 20000);
     }
     async function flush(keepalive) {
       if (sending || !ME || !ME.ask) return;
-      const q = read().filter((x) => x.u === ME.u); if (!q.length) return;
+      if (!keepalive && read().some((x) => x.u === ME.u && !x.ip)) await getIp();   // fill in the address on events logged before it was known
+      const ip = ipNow();
+      const q = read().filter((x) => x.u === ME.u).map((x) => (x.ip || !ip || Date.now() - Date.parse(x.at) > 15 * 60e3 ? x : Object.assign({}, x, { ip }))); if (!q.length) return;
       sending = true;
       try {
-        const ev = await sealQ({ ev: q.map(({ at, e, r }) => (r ? { at, e, r } : { at, e })) });
+        const ev = await sealQ({ ev: q.map(({ at, e, r, ip }) => Object.assign({ at, e }, r ? { r } : {}, ip ? { ip } : {})) });
         const r = await gh("/actions/workflows/hub-usage.yml/dispatches", { method: "POST", keepalive: !!keepalive,
           body: JSON.stringify({ ref: "main", inputs: { u: ME.u, e: ev } }) });
         if (r.ok) { const sent = new Set(q.map((x) => x.at + x.e)); ls.set(Q, JSON.stringify(read().filter((x) => !sent.has(x.at + x.e)))); }
@@ -652,6 +673,7 @@
       const last = +ls.get(VISIT) || 0, signedIn = read().some((x) => x.u === M.u && x.e === "in" && Date.now() - Date.parse(x.at) < 60e3);
       if (!signedIn && Date.now() - last > NEW_VISIT) track("visit");
       ls.set(VISIT, String(Date.now()));
+      getIp();
       if (start.done) return; start.done = true;
       document.addEventListener("click", (ev) => { const a = ev.target.closest && ev.target.closest("a[data-r]"); if (a) track("open", a.dataset.r); }, true);
       addEventListener("pagehide", () => { if (read().length) flush(true); });
