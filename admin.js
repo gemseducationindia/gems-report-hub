@@ -702,7 +702,7 @@
     return IST(iso, { day: "numeric", month: "short" }) + ", " + t;
   }
   const ACT = { in: "signed in", visit: "opened the hub", open: "opened", ask: "asked GEMS Pulse a question" };
-  // IP address of an event (logged from 21 Dec 2026; older events have none). Click to copy.
+  // IP address of an event (logged from 21 Dec 2026; older events have none) and its rough location (city, state, provider). Click an IP to copy.
   const ipCell = (ip) => h("td", { style: "white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--muted)" }, ip
     ? h("span", { title: "Click to copy", style: "cursor:copy", onclick: (ev) => { ev.stopPropagation(); navigator.clipboard && navigator.clipboard.writeText(ip); } }, ip) : "–");
   function usageView() {
@@ -717,7 +717,7 @@
       const ins = mine.filter((r) => r.e === "in" || r.e === "visit"), opens30 = m30.filter((r) => r.e === "open"), lastOpen = mine.find((r) => r.e === "open");
       const top = {}; opens30.forEach((r) => { top[r.r] = (top[r.r] || 0) + 1; });
       const last = mine[0] ? Date.parse(mine[0].at) : 0, withIp = mine.find((r) => r.ip);
-      return { u, name: name(u), mine, lastIp: withIp ? withIp.ip : null, ips30: new Set(m30.filter((r) => r.ip).map((r) => r.ip)).size, lastIn: ins[0], lastAny: last, signIns: m30.filter((r) => r.e === "in" || r.e === "visit").length,
+      return { u, name: name(u), mine, lastIp: withIp ? withIp.ip : null, lastLoc: withIp ? withIp.loc || null : null, ips30: new Set(m30.filter((r) => r.ip).map((r) => r.ip)).size, lastIn: ins[0], lastAny: last, signIns: m30.filter((r) => r.e === "in" || r.e === "visit").length,
         opens: opens30.length, asks: m30.filter((r) => r.e === "ask").length, lastOpen, top: Object.entries(top).sort((a, b) => b[1] - a[1])[0],
         st: !last ? (e.ask ? "never" : "off") : last >= D7 ? "active" : "idle", idle: last ? Math.floor((now - last) / 864e5) : null, noTok: !e.ask };
     }).sort((a, b) => b.lastAny - a.lastAny || a.name.localeCompare(b.name));
@@ -726,10 +726,10 @@
       const p = people.find((x) => x.u === U.who) || { name: name(U.who), mine: R.filter((r) => r.u === U.who) };
       return [
         h("div", { class: "row" }, h("button", { class: "btn", onclick: () => { U.who = null; render(); } }, "← All people"), h("p", { class: "lead", style: "margin-left:8px" }, h("b", null, p.name), ` · ${p.mine.length} event${p.mine.length === 1 ? "" : "s"} in the last 90 days` + (p.mine.some((r) => r.ip) ? ` · ${new Set(p.mine.filter((r) => r.ip).map((r) => r.ip)).size} IP address${new Set(p.mine.filter((r) => r.ip).map((r) => r.ip)).size === 1 ? "" : "es"}` : ""))),
-        h("div", { class: "card list" }, h("table", { class: "utable" }, h("thead", null, h("tr", null, h("th", null, "When"), h("th", null, "What"), h("th", null, "IP address"))),
+        h("div", { class: "card list" }, h("table", { class: "utable" }, h("thead", null, h("tr", null, h("th", null, "When"), h("th", null, "What"), h("th", null, "IP address"), h("th", null, "Location"))),
           h("tbody", null, p.mine.length ? p.mine.map((r) => h("tr", null, h("td", { style: "white-space:nowrap;color:var(--muted);width:200px" }, ago(r.at)),
             h("td", null, r.e === "open" ? ["Opened ", h("b", null, r.r)] : ACT[r.e][0].toUpperCase() + ACT[r.e].slice(1)),
-            ipCell(r.ip))) : h("tr", null, h("td", { class: "empty", colspan: "3" }, "Nothing yet."))))),
+            ipCell(r.ip), h("td", { style: "white-space:nowrap;color:var(--muted)" }, r.loc || "–"))) : h("tr", null, h("td", { class: "empty", colspan: "4" }, "Nothing yet."))))),
       ];
     }
 
@@ -744,8 +744,8 @@
       kpi("Reports opened, 30 days", String(opens30.length), asks30 + " Pulse question" + (asks30 === 1 ? "" : "s")));
 
     const q = U.q.trim().toLowerCase();
-    const list = people.filter((p) => U.f === "all" || p.st === U.f).filter((p) => !q || p.name.toLowerCase().includes(q) || p.mine.some((r) => r.ip && r.ip.toLowerCase().includes(q)));
-    const search = h("input", { type: "search", placeholder: "Search people or IP", value: U.q });
+    const list = people.filter((p) => U.f === "all" || p.st === U.f).filter((p) => !q || p.name.toLowerCase().includes(q) || p.mine.some((r) => (r.ip && r.ip.toLowerCase().includes(q)) || (r.loc && r.loc.toLowerCase().includes(q))));
+    const search = h("input", { type: "search", placeholder: "Search people, IP or place", value: U.q });
     search.oninput = () => { U.q = search.value; const pos = search.selectionStart; render(); const el = $(".usearch input", root); el.focus(); el.setSelectionRange(pos, pos); };
     const F = [["all", "All", people.length], ["active", "Active", n("active")], ["idle", "Idle", n("idle")], ["never", "Never", n("never")]].concat(n("off") ? [["off", "Not tracked", n("off")]] : []);
     const tools = h("div", { class: "utools" },
@@ -760,10 +760,11 @@
       h("td", null, h("b", { style: "font-weight:500" }, p.name), p.noTok && p.st !== "off" ? h("span", { class: "tag", style: "margin-left:6px", title: "This login has no GEMS Pulse token now, so new use isn't logged." }, "not tracked") : null),
       td(p.lastIn ? ago(p.lastIn.at) : "Never"), td(String(p.signIns), "num"), td(String(p.opens), "num"),
       td(p.lastOpen ? [p.lastOpen.r, h("small", { class: "mut" }, " " + ago(p.lastOpen.at))] : "–"), td(p.top ? p.top[0] : "–"),
-      td(p.lastIp ? [p.lastIp, p.ips30 > 1 ? h("small", { class: "mut", title: p.ips30 + " different IP addresses in the last 30 days" }, " +" + (p.ips30 - 1)) : null] : "–"), td(status(p))));
+      td(p.lastIp ? [p.lastIp, p.ips30 > 1 ? h("small", { class: "mut", title: p.ips30 + " different IP addresses in the last 30 days" }, " +" + (p.ips30 - 1)) : null,
+        p.lastLoc ? h("div", { class: "mut", style: "font-size:12px" }, p.lastLoc) : null] : "–"), td(status(p))));
     const table = h("div", { class: "card list" }, h("table", { class: "utable" },
       h("thead", null, h("tr", null, h("th", null, "Person"), h("th", null, "Last sign-in"), h("th", { class: "num" }, "Sign-ins 30d"), h("th", { class: "num" }, "Opens 30d"),
-        h("th", null, "Last report opened"), h("th", null, "Most used"), h("th", null, "Last IP"), h("th", null, "Status"))),
+        h("th", null, "Last report opened"), h("th", null, "Most used"), h("th", null, "Last IP and location"), h("th", null, "Status"))),
       h("tbody", null, rows.length ? rows : h("tr", null, h("td", { class: "empty", colspan: "8" }, "No one here.")))));
 
     const byR = {}; opens30.forEach((r) => { byR[r.r] = (byR[r.r] || 0) + 1; });
@@ -773,7 +774,7 @@
         top.length ? top.map(([r, c]) => h("div", { class: "ubar" }, h("span", { class: "t" }, r), h("i", { style: `width:${Math.max(4, Math.round((110 * c) / max))}px` }), h("span", { class: "c" }, String(c))))
           : h("div", { class: "ubar mut" }, "No reports opened yet.")),
       h("div", { class: "card feed" }, h("h3", null, "Latest activity"),
-        R.slice(0, 12).map((r) => h("div", null, h("b", null, name(r.u)), " " + ACT[r.e] + (r.e === "open" ? " " + r.r : ""), h("span", { class: "mut" }, " · " + ago(r.at) + (r.ip ? " · " + r.ip : "")))),
+        R.slice(0, 12).map((r) => h("div", null, h("b", null, name(r.u)), " " + ACT[r.e] + (r.e === "open" ? " " + r.r : ""), h("span", { class: "mut" }, " · " + ago(r.at) + (r.ip ? " · " + r.ip : "") + (r.loc ? " · " + r.loc : "")))),
         R.length ? null : h("div", { class: "mut" }, "Nothing yet. Activity shows here from now on.")));
     return [kpis, tools, h("div", { class: "ucols" }, table, side)];
   }
