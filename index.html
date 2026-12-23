@@ -474,6 +474,7 @@
     const T = {
       central: central && tile({ title: "Central desk", text: "Central team calls and visits", href: dash({ tab: "central" }), ic: "phone", g: G.navy }),
       school: school && tile({ title: "School calling", text: "Campus team calls and visits", href: dash({ tab: "school" }), ic: "school", g: G.maroon }),
+      mine: M.role === "school_counsellor" && tile({ title: "My productivity", text: "My calls, visits and leads", href: dash({ tab: "school" }), ic: "school", g: G.maroon }),
       biz: M.biz && tile({ title: "Business", text: "Billing, walk-ins, funnel, targets", href: dash({ tab: "business" }), ic: "rupee", g: G.gold }),
       calls: M.calls && tile({ title: "Call audit", text: "Call scores and parents' voice", href: dash({ tab: "calls" }), ic: "head", g: G.teal }),
       mkt: mkt && tile({ title: "Marketing audit", text: "Spend to enrolment by channel", href: "/gems-marketing-audit/", ic: "chart", g: G.violet, on: mktIn }),
@@ -494,7 +495,7 @@
       app({ title: "Campus fact files", text: "Fees and facilities", href: "/gems-counsellor-training/campus-fact-files/", ic: "file", g: G.maroon }),
     ];
     const rows = [
-      row(group("Admissions productivity", ["biz", "school", "calls"]), group(M.role === "school_counsellor" ? "Calling" : "Central desk management", ["central", "ctm", "dial"])),
+      row(group("Admissions productivity", ["biz", "school", "calls"]), group(M.role === "school_counsellor" ? "My work" : "Central desk management", ["central", "ctm", "dial", "mine"])),
       row(group("Marketing", ["mkt", "cre", "bud"]), group("Help desk", ["care"])),
     ].filter(Boolean);
     return [h("div", { class: "groups" }, rows), h("div", { class: "dock-wrap" }, h("h2", null, "Training and reference"), h("div", { class: "dock" }, learn))];
