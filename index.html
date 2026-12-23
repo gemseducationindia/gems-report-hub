@@ -464,7 +464,7 @@
   function sections(M) {
     const all = M.admin || M.role === "corporate";
     const central = all || M.role === "central" || M.role === "counsellor";
-    const school = M.admin || (M.role !== "central" && M.role !== "counsellor");
+    const school = M.admin || (M.role !== "central" && M.role !== "counsellor" && M.role !== "school_counsellor");
     const mkt = all || !!M.mkt, mktIn = () => mktSignIn(M);   // marketing: every login with campuses, limited to them
     const T = {
       central: central && tile({ title: "Central desk", text: "Central team calls and visits", href: dash({ tab: "central" }), ic: "phone", g: G.navy }),
@@ -476,7 +476,7 @@
       bud: all && tile({ title: "Budget vs spend", text: "Approved vs utilised, by school", href: "/gems-report-hub/budget/", ic: "rupee", g: G.gold }),   // Admin + Corporate only
       care: M.care && tile({ title: "CareDesk", text: "Parent feedback and response times", href: "/gems-caredesk-dashboard/", ic: "care", g: G.green }),
       ctm: (M.admin || M.manager) && tile({ title: "Central Team Manager", text: "Agents on or off for new leads", href: "/team-manager/", ic: "team", g: G.slate }),
-      dial: M.role === "counsellor" && tile({ title: "My auto dialler", text: "Start or pause your calling list", href: "/team-manager/", ic: "team", g: G.slate }),
+      dial: (M.role === "counsellor" || M.role === "school_counsellor") && tile({ title: "My auto dialler", text: "Start or pause your calling list", href: "/team-manager/", ic: "team", g: G.slate }),
     };
     // a group shows only the tiles this login can open, and hides when it has none; it is as wide as its tiles
     const group = (name, keys) => {
@@ -489,7 +489,7 @@
       app({ title: "Campus fact files", text: "Fees and facilities", href: "/gems-counsellor-training/campus-fact-files/", ic: "file", g: G.maroon }),
     ];
     const rows = [
-      row(group("Admissions productivity", ["biz", "school", "calls"]), group("Central desk management", ["central", "ctm", "dial"])),
+      row(group("Admissions productivity", ["biz", "school", "calls"]), group(M.role === "school_counsellor" ? "Calling" : "Central desk management", ["central", "ctm", "dial"])),
       row(group("Marketing", ["mkt", "cre", "bud"]), group("Help desk", ["care"])),
     ].filter(Boolean);
     return [h("div", { class: "groups" }, rows), h("div", { class: "dock-wrap" }, h("h2", null, "Training and reference"), h("div", { class: "dock" }, learn))];
