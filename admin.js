@@ -179,7 +179,7 @@
 
   // ---------- user actions ----------
   // central desk counsellors who can have their own login (own Central desk numbers + own auto dialler)
-  const COUNSELLORS = [["Arya", "name@gemsedu.in"], ["Minakshi", "name@gemsedu.in"], ["Ritu", "name@gemsedu.in"]];
+  const COUNSELLORS = [["Arya", "name@gemsedu.in"]];
   const personId = async (email) => hex(await crypto.subtle.digest("SHA-256", enc("gems-productivity:person:" + email.split("@")[0].trim().toLowerCase()))).slice(0, 16);
   async function scopeFromForm(S, f) {
     const kind = f.querySelector("input[name=kind]:checked").value;
