@@ -179,7 +179,10 @@
 
   // ---------- user actions ----------
   // central desk counsellors who can have their own login (own Central desk numbers + own auto dialler)
+  // + school counsellors with an auto dialler (team-manager team.json "school_agents", Jay 23 Dec): their login opens only their dialler
   const COUNSELLORS = [["Arya", "arya.suresh@gemsedu.in"]];
+  fetch("/team-manager/team.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json())
+    .then((t) => (t.school_agents || []).forEach((a) => COUNSELLORS.push([`${a.name} (${a.school})`, a.email]))).catch(() => {});
   const personId = async (email) => hex(await crypto.subtle.digest("SHA-256", enc("gems-productivity:person:" + email.split("@")[0].trim().toLowerCase()))).slice(0, 16);
   async function scopeFromForm(S, f) {
     const kind = f.querySelector("input[name=kind]:checked").value;
