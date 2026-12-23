@@ -694,7 +694,22 @@
       const d = await openMeta(A, await r.json()); if (d && d.rows) out.push(...d.rows);
     }));
     if (!K.prod || !K.prod.names) { K.prod = await load(S); }
-    return out.sort((a, b) => (a.at < b.at ? 1 : -1));
+    // counsellors: their hub and auto dialler events are in the auto dialler's own log (team-manager usage/<month>.jsonl, sealed to admins)
+    const full = Object.fromEntries(Object.keys(K.prod.logins).map((u) => [u.slice(0, 16), u]));
+    await Promise.all(months.map(async (m) => {
+      try {
+        const r = await fetch(`https://raw.githubusercontent.com/gemseducationindia/team-manager/dialler-usage/usage/${m}.jsonl?t=${Date.now()}`, { cache: "no-store" });
+        if (!r.ok) return;
+        for (const l of (await r.text()).split("\n").filter(Boolean)) {
+          const j = JSON.parse(l), d = await openMeta(A, { w: { [A.u]: j.k[A.u.slice(0, 16)] }, c: j.c });
+          for (const x of [].concat(d || [])) if (full[x.u]) out.push({ at: x.at, to: x.to || undefined, u: full[x.u], e: x.e, r: x.r, ip: x.ip, loc: x.loc, d: x.ua, dial: x.site !== "hub" });
+        }
+      } catch (e) {}
+    }));
+    // a page that closed while sending sends the same events again next time: keep each once, an active stretch at its longest
+    const once = new Map();
+    for (const r of out) { const k = [r.u, r.at, r.e, r.dial ? 1 : 0].join("|"), o = once.get(k); if (!o || (r.to || "") > (o.to || "")) once.set(k, r); }
+    return [...once.values()].sort((a, b) => (a.at < b.at ? 1 : -1));
   }
   const IST = (iso, o) => new Date(iso).toLocaleString("en-GB", Object.assign({ timeZone: "Asia/Kolkata" }, o));
   function ago(iso) {
@@ -704,7 +719,14 @@
     if (d(iso) === d(new Date(Date.now() - 864e5))) return "Yesterday " + t;
     return IST(iso, { day: "numeric", month: "short" }) + ", " + t;
   }
-  const ACT = { in: "signed in", visit: "opened the hub", open: "opened", ask: "asked GEMS Pulse a question" };
+  const ACT = { in: "signed in", visit: "opened the hub", open: "opened", ask: "asked GEMS Pulse a question", active: "was active", out: "signed out",
+    start: "pressed Start", pause: "pressed Pause", saved: "saved a call", outcome: "logged an outcome" };
+  const minsOf = (r) => r.e === "active" && r.to ? Math.max(0, Math.round((Date.parse(r.to) - Date.parse(r.at)) / 60e3)) : 0;
+  const dur = (m) => m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : "");
+  const endOf = (r) => Date.parse(r.to || r.at);
+  // what an event says: "opened Business", "was active for 40 min", "pressed Start on the auto dialler (Fresh leads)"
+  const said = (r) => r.e === "open" ? "opened " + r.r : r.e === "active" ? "was active for " + dur(minsOf(r)) + (r.dial ? " on the auto dialler" : "")
+    : (r.dial && r.e === "visit" ? "opened the auto dialler" : (ACT[r.e] || r.e) + (r.dial ? " on the auto dialler" : "")) + (r.dial && r.r ? " (" + r.r + ")" : "");
   // IP address of an event (logged from 21 Dec 2026; older events have none) and its rough location (city, state, provider). Click an IP to copy.
   const ipCell = (ip) => h("td", { style: "white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--muted)" }, ip
     ? h("span", { title: "Click to copy", style: "cursor:copy", onclick: (ev) => { ev.stopPropagation(); navigator.clipboard && navigator.clipboard.writeText(ip); } }, ip) : "–");
@@ -719,20 +741,20 @@
       const mine = R.filter((r) => r.u === u), m30 = mine.filter((r) => Date.parse(r.at) >= D30);
       const ins = mine.filter((r) => r.e === "in" || r.e === "visit"), opens30 = m30.filter((r) => r.e === "open"), lastOpen = mine.find((r) => r.e === "open");
       const top = {}; opens30.forEach((r) => { top[r.r] = (top[r.r] || 0) + 1; });
-      const last = mine[0] ? Date.parse(mine[0].at) : 0, withIp = mine.find((r) => r.ip);
+      const last = mine.reduce((t, r) => Math.max(t, endOf(r)), 0), withIp = mine.find((r) => r.ip);
       return { u, name: name(u), mine, lastIp: withIp ? withIp.ip : null, lastLoc: withIp ? withIp.loc || null : null, ips30: new Set(m30.filter((r) => r.ip).map((r) => r.ip)).size, lastIn: ins[0], lastAny: last, signIns: m30.filter((r) => r.e === "in" || r.e === "visit").length,
         opens: opens30.length, asks: m30.filter((r) => r.e === "ask").length, lastOpen, top: Object.entries(top).sort((a, b) => b[1] - a[1])[0],
-        st: !last ? (e.ask ? "never" : "off") : last >= D7 ? "active" : "idle", idle: last ? Math.floor((now - last) / 864e5) : null, noTok: !e.ask };
+        mins: m30.reduce((t, r) => t + minsOf(r), 0), st: !last ? (e.ask || e.ctm ? "never" : "off") : last >= D7 ? "active" : "idle", idle: last ? Math.floor((now - last) / 864e5) : null, noTok: !e.ask && !e.ctm };
     }).sort((a, b) => b.lastAny - a.lastAny || a.name.localeCompare(b.name));
 
     if (U.who) {   // one person's history
       const p = people.find((x) => x.u === U.who) || { name: name(U.who), mine: R.filter((r) => r.u === U.who) };
       return [
         h("div", { class: "row" }, h("button", { class: "btn", onclick: () => { U.who = null; render(); } }, "← All people"), h("p", { class: "lead", style: "margin-left:8px" }, h("b", null, p.name), ` · ${p.mine.length} event${p.mine.length === 1 ? "" : "s"} in the last 90 days` + (p.mine.some((r) => r.ip) ? ` · ${new Set(p.mine.filter((r) => r.ip).map((r) => r.ip)).size} IP address${new Set(p.mine.filter((r) => r.ip).map((r) => r.ip)).size === 1 ? "" : "es"}` : ""))),
-        h("div", { class: "card list" }, h("table", { class: "utable" }, h("thead", null, h("tr", null, h("th", null, "When"), h("th", null, "What"), h("th", null, "IP address"), h("th", null, "Location"))),
+        h("div", { class: "card list" }, h("table", { class: "utable" }, h("thead", null, h("tr", null, h("th", null, "When"), h("th", null, "What"), h("th", null, "IP address"), h("th", null, "Location"), h("th", null, "Device"))),
           h("tbody", null, p.mine.length ? p.mine.map((r) => h("tr", null, h("td", { style: "white-space:nowrap;color:var(--muted);width:200px" }, ago(r.at)),
-            h("td", null, r.e === "open" ? ["Opened ", h("b", null, r.r)] : ACT[r.e][0].toUpperCase() + ACT[r.e].slice(1)),
-            ipCell(r.ip), h("td", { style: "white-space:nowrap;color:var(--muted)" }, r.loc || "–"))) : h("tr", null, h("td", { class: "empty", colspan: "4" }, "Nothing yet."))))),
+            h("td", null, r.e === "open" ? ["Opened ", h("b", null, r.r)] : said(r)[0].toUpperCase() + said(r).slice(1)),
+            ipCell(r.ip), h("td", { style: "white-space:nowrap;color:var(--muted)" }, r.loc || "–"), h("td", { style: "white-space:nowrap;color:var(--muted)" }, r.d || "–"))) : h("tr", null, h("td", { class: "empty", colspan: "5" }, "Nothing yet."))))),
       ];
     }
 
@@ -761,14 +783,14 @@
     const td = (x, cls) => h("td", { class: cls || "", style: "white-space:nowrap" }, x);
     const rows = list.map((p) => h("tr", { style: "cursor:pointer", title: "See " + p.name + "'s history", onclick: () => { U.who = p.u; render(); } },
       h("td", null, h("b", { style: "font-weight:500" }, p.name), p.noTok && p.st !== "off" ? h("span", { class: "tag", style: "margin-left:6px", title: "This login has no GEMS Pulse token now, so new use isn't logged." }, "not tracked") : null),
-      td(p.lastIn ? ago(p.lastIn.at) : "Never"), td(String(p.signIns), "num"), td(String(p.opens), "num"),
+      td([p.lastIn ? ago(p.lastIn.at) : "Never", p.lastAny ? h("div", { class: "mut", style: "font-size:12px" }, "active " + ago(new Date(p.lastAny).toISOString())) : null]), td(String(p.signIns), "num"), td(p.mins ? dur(p.mins) : "–", "num"), td(String(p.opens), "num"),
       td(p.lastOpen ? [p.lastOpen.r, h("small", { class: "mut" }, " " + ago(p.lastOpen.at))] : "–"), td(p.top ? p.top[0] : "–"),
       td(p.lastIp ? [p.lastIp, p.ips30 > 1 ? h("small", { class: "mut", title: p.ips30 + " different IP addresses in the last 30 days" }, " +" + (p.ips30 - 1)) : null,
         p.lastLoc ? h("div", { class: "mut", style: "font-size:12px" }, p.lastLoc) : null] : "–"), td(status(p))));
     const table = h("div", { class: "card list" }, h("table", { class: "utable" },
-      h("thead", null, h("tr", null, h("th", null, "Person"), h("th", null, "Last sign-in"), h("th", { class: "num" }, "Sign-ins 30d"), h("th", { class: "num" }, "Opens 30d"),
+      h("thead", null, h("tr", null, h("th", null, "Person"), h("th", null, "Last sign-in, last active"), h("th", { class: "num" }, "Sign-ins 30d"), h("th", { class: "num" }, "Time active 30d"), h("th", { class: "num" }, "Opens 30d"),
         h("th", null, "Last report opened"), h("th", null, "Most used"), h("th", null, "Last IP and location"), h("th", null, "Status"))),
-      h("tbody", null, rows.length ? rows : h("tr", null, h("td", { class: "empty", colspan: "8" }, "No one here.")))));
+      h("tbody", null, rows.length ? rows : h("tr", null, h("td", { class: "empty", colspan: "9" }, "No one here.")))));
 
     const byR = {}; opens30.forEach((r) => { byR[r.r] = (byR[r.r] || 0) + 1; });
     const top = Object.entries(byR).sort((a, b) => b[1] - a[1]).slice(0, 8), max = top.length ? top[0][1] : 1;
@@ -777,7 +799,7 @@
         top.length ? top.map(([r, c]) => h("div", { class: "ubar" }, h("span", { class: "t" }, r), h("i", { style: `width:${Math.max(4, Math.round((110 * c) / max))}px` }), h("span", { class: "c" }, String(c))))
           : h("div", { class: "ubar mut" }, "No reports opened yet.")),
       h("div", { class: "card feed" }, h("h3", null, "Latest activity"),
-        R.slice(0, 12).map((r) => h("div", null, h("b", null, name(r.u)), " " + ACT[r.e] + (r.e === "open" ? " " + r.r : ""), h("span", { class: "mut" }, " · " + ago(r.at) + (r.ip ? " · " + r.ip : "") + (r.loc ? " · " + r.loc : "")))),
+        R.slice(0, 12).map((r) => h("div", null, h("b", null, name(r.u)), " " + said(r), h("span", { class: "mut" }, " · " + ago(r.at) + (r.ip ? " · " + r.ip : "") + (r.loc ? " · " + r.loc : "")))),
         R.length ? null : h("div", { class: "mut" }, "Nothing yet. Activity shows here from now on.")));
     return [kpis, tools, h("div", { class: "ucols" }, table, side)];
   }
