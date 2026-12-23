@@ -383,7 +383,9 @@
     if (entry.admin && entry.gh) try { gh = utf8(await crypto.subtle.decrypt({ name: "RSA-OAEP" }, pk, b64(entry.gh))); } catch (e) {}
     let ask = null;   // GEMS Pulse: GitHub token sealed to this login (gems-team-productivity ask/seal_token.py)
     if (entry.ask) try { ask = utf8(await crypto.subtle.decrypt({ name: "RSA-OAEP" }, pk, b64(entry.ask))); } catch (e) {}
-    return { u, pk, name: inner.name, role: D.role, campuses: D.campuses || [], biz: D.biz ? D.biz.campuses || [] : null,
+    let ctm = null;   // counsellors: their auto dialler token; their use of the hub is logged with it (they have no Pulse token)
+    if (entry.ctm && !ask) try { ctm = utf8(await crypto.subtle.decrypt({ name: "RSA-OAEP" }, pk, b64(entry.ctm))); } catch (e) {}
+    return { u, pk, ctm, name: inner.name, role: D.role, campuses: D.campuses || [], biz: D.biz ? D.biz.campuses || [] : null,
       calls, care, admin: !!entry.admin, manager: !!entry.manager, ask, gh, pkB64: entry.admin ? inner.pk : null, mkt: await mktLink(u, pk), data: D };
   }
   // ---------- marketing audit + Marketing creatives: every hub login has a linked marketing login for its own campuses
@@ -411,7 +413,10 @@
     ls.set(MKT_SESSION, JSON.stringify({ u: M.mkt.u, k: M.mkt.k, name: M.name }));
   }
   const expired = () => { const t = +ls.get(STAMP); return !t || Date.now() - t > HOURS * 3600e3; };
-  function signOut() { const s = mktNow(); if (ME && ME.mkt && s && s.u === ME.mkt.u) ls.del(MKT_SESSION); ls.del(SESSION); ls.del(STAMP); location.reload(); }
+  async function signOut() {
+    try { usage.track("out"); await Promise.race([usage.flush(true), new Promise((r) => setTimeout(r, 2500))]); } catch (e) {}
+    const s = mktNow(); if (ME && ME.mkt && s && s.u === ME.mkt.u) ls.del(MKT_SESSION); ls.del(SESSION); ls.del(STAMP); location.reload();
+  }
   function showGate() { $("#gate").hidden = false; $("#app").hidden = true; $("#user").focus(); }
 
   $("#gate").addEventListener("submit", async (e) => {
@@ -621,7 +626,7 @@
     try { const w = new Worker("howto-worker.js"); w.onmessage = (e) => { res(e.data && e.data.ok ? e.data.docs : null); w.terminate(); }; w.onerror = () => res(null); }
     catch (e) { res(null); }
   });
-  // ---------- usage log (gems-team-productivity hub-usage.yml + ask/usage.mjs): sign-ins, report tiles opened, Pulse questions, with the IP address and rough location of each.
+  // ---------- usage log (gems-team-productivity hub-usage.yml + ask/usage.mjs): sign-ins, sign-outs, time active, report tiles opened, Pulse questions, with the device, IP address and rough location of each.
   // Kept in this browser and sent in small batches, sealed to the GEMS Pulse service key; saved sealed to the admins (Admin → Usage).
   // Only what is done here on the hub counts: a dashboard opened from its own link is not seen. ----------
   const usage = (() => {
@@ -656,6 +661,7 @@
       return [place, isp(org)].filter(Boolean).join(" · ").slice(0, 80) || null;
     };
     const locP = {};
+    const device = (() => { const a = navigator.userAgent; return (/Mobi|Android|iPhone|iPad/.test(a) ? "Phone" : "Computer") + " · " + (/Edg/.test(a) ? "Edge" : /Chrome|CriOS/.test(a) ? "Chrome" : /Firefox|FxiOS/.test(a) ? "Firefox" : /Safari/.test(a) ? "Safari" : "Browser"); })();
     function getLoc(ip) {
       if (!ip) return Promise.resolve(null);
       const c = locOf(ip); if (c) return Promise.resolve(c);
@@ -675,25 +681,51 @@
     }
     function track(e, r, u) {
       u = u || (ME && ME.u); if (!u) return;
-      const q = read().filter((x) => x.u === u).slice(-150), ip = ipNow(), loc = locOf(ip);
-      q.push(Object.assign({ at: new Date().toISOString(), u, e }, r ? { r } : {}, ip ? { ip } : {}, loc ? { loc } : {}));
+      const q = read().filter((x) => x.u === u).slice(-150), ip = ipNow(), loc = locOf(ip), d = device;
+      q.push(Object.assign({ at: new Date().toISOString(), u, e, d }, r ? { r } : {}, ip ? { ip } : {}, loc ? { loc } : {}));
       if (!ip) getIp().then(getLoc); else if (!loc) getLoc(ip);
       ls.set(Q, JSON.stringify(q));
       if (e === "open" || e === "ask") ls.set(VISIT, String(Date.now()));
       clearTimeout(timer); timer = setTimeout(flush, e === "in" ? 3000 : 20000);
     }
+    // time active: every 5 minutes, if the hub was in view and used (mouse, keys, touch) since the last check. Kept as one stretch
+    // {at, to} that grows, and sent every 30 minutes, with the next event, or when the page closes.
+    const BEAT = 5 * 60e3; let used = 0, sentAt = Date.now();
+    function beat() {
+      if (!ME || document.hidden || Date.now() - used > BEAT) return;
+      const now = Date.now(), q = read(), last = q.filter((x) => x.u === ME.u && x.e === "active").pop(), ip = ipNow(), loc = locOf(ip);
+      if (last && now - Date.parse(last.to) < 2 * BEAT && last.ip === (ip || last.ip)) last.to = new Date(now).toISOString();
+      else q.push(Object.assign({ at: new Date(now - BEAT).toISOString(), to: new Date(now).toISOString(), u: ME.u, e: "active", d: device }, ip ? { ip } : {}, loc ? { loc } : {}));
+      ls.set(Q, JSON.stringify(q));
+      if (!ip) getIp().then(getLoc);
+      if (now - sentAt > 30 * 60e3) flush();
+    }
+    // a login without a Pulse token (counsellors) sends its events to the auto dialler's usage log (team-manager dialler-usage.yml)
+    const TM = "gemseducationindia/team-manager";
+    async function sendTM(ev) {
+      const st = await (await fetch(`https://raw.githubusercontent.com/${TM}/dialler-status/status.json?t=${Date.now()}`, { cache: "no-store" })).json();
+      const P = { name: "ECDH", namedCurve: "P-256" }, srv = await crypto.subtle.importKey("spki", b64(st.logkey), P, false, []);
+      const eph = await crypto.subtle.generateKey(P, true, ["deriveKey"]), iv = crypto.getRandomValues(new Uint8Array(12)), u = ME.u.slice(0, 16);
+      const k = await crypto.subtle.deriveKey({ name: "ECDH", public: srv }, eph.privateKey, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+      const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, k, enc(JSON.stringify({ u, name: ME.name, site: "hub", ua: device, ev }))));
+      const body = new Uint8Array(12 + ct.length); body.set(iv); body.set(ct, 12);
+      return fetch(`https://api.github.com/repos/${TM}/actions/workflows/dialler-usage.yml/dispatches`, { method: "POST", keepalive: true,
+        headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + ME.ctm, "X-GitHub-Api-Version": "2022-11-28" },
+        body: JSON.stringify({ ref: "main", inputs: { u, data: toB64(await crypto.subtle.exportKey("spki", eph.publicKey)) + "." + toB64(body) } }) });
+    }
     async function flush(keepalive) {
-      if (sending || !ME || !ME.ask) return;
+      while (keepalive && sending) await new Promise((r) => setTimeout(r, 50));   // signing out while a batch is on its way
+      if (sending || !ME || !(ME.ask || ME.ctm)) return;
       if (!keepalive && read().some((x) => x.u === ME.u && (!x.ip || !x.loc))) await getLoc(await getIp());   // fill in the address and place on events logged before they were known
       const ip = ipNow();
       const q = read().filter((x) => x.u === ME.u).map((x) => (x.ip || !ip || Date.now() - Date.parse(x.at) > 15 * 60e3 ? x : Object.assign({}, x, { ip })))
         .map((x) => (x.loc || !locOf(x.ip) ? x : Object.assign({}, x, { loc: locOf(x.ip) }))); if (!q.length) return;
       sending = true;
       try {
-        const ev = await sealQ({ ev: q.map(({ at, e, r, ip, loc }) => Object.assign({ at, e }, r ? { r } : {}, ip ? { ip } : {}, loc ? { loc } : {})) });
-        const r = await gh("/actions/workflows/hub-usage.yml/dispatches", { method: "POST", keepalive: !!keepalive,
-          body: JSON.stringify({ ref: "main", inputs: { u: ME.u, e: ev } }) });
-        if (r.ok) { const sent = new Set(q.map((x) => x.at + x.e)); ls.set(Q, JSON.stringify(read().filter((x) => !sent.has(x.at + x.e)))); }
+        const evs = q.map(({ at, e, r, ip, loc, d, to }) => Object.assign({ at, e }, r ? { r } : {}, ip ? { ip } : {}, loc ? { loc } : {}, d ? { d } : {}, to ? { to } : {}));
+        const r = !ME.ask ? await sendTM(evs) : await gh("/actions/workflows/hub-usage.yml/dispatches", { method: "POST", keepalive: !!keepalive,
+          body: JSON.stringify({ ref: "main", inputs: { u: ME.u, e: await sealQ({ ev: evs }) } }) });
+        if (r.ok) { sentAt = Date.now(); const sent = new Set(q.map((x) => x.at + x.e)); ls.set(Q, JSON.stringify(read().filter((x) => !sent.has(x.at + x.e)))); }
       } catch (e) {} finally { sending = false; }
     }
     function start(M) {
@@ -704,6 +736,8 @@
       getIp().then(getLoc);
       if (start.done) return; start.done = true;
       document.addEventListener("click", (ev) => { const a = ev.target.closest && ev.target.closest("a[data-r]"); if (a) track("open", a.dataset.r); }, true);
+      ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"].forEach((n) => addEventListener(n, () => { used = Date.now(); }, { passive: true, capture: true }));
+      setInterval(beat, BEAT);
       addEventListener("pagehide", () => { if (read().length) flush(true); });
       flush();
     }
