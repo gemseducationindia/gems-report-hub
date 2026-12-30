@@ -179,10 +179,15 @@
 
   // ---------- user actions ----------
   // central desk counsellors who can have their own login (own Central desk numbers + own auto dialler)
-  // + school counsellors with an auto dialler (team-manager team.json "school_agents", Jay 23 Dec): their login opens only their dialler
-  const COUNSELLORS = [["Arya", "name@gemsedu.in"]];
-  fetch("/team-manager/team.json?t=" + Date.now(), { cache: "no-store" }).then((r) => r.json())
-    .then((t) => (t.school_agents || []).forEach((a) => COUNSELLORS.push([`${a.name} (${a.school})`, a.email]))).catch(() => {});
+  // + school counsellors with an auto dialler (Jay 23 Dec): their login opens only their dialler. The names come from the auto dialler's
+  // status, sealed to admin logins (team-manager dialler.py "all"); nobody is named in these public repos. [[name, person id]]
+  let couns = null;
+  const counsellors = () => couns || (couns = (async () => {
+    const st = await (await fetch("https://raw.githubusercontent.com/gemseducationindia/team-manager/dialler-status/status.json?t=" + Date.now(), { cache: "no-store" })).json();
+    let list = st.agents;   // published before 30 Dec 2026
+    if (!list) list = (await openMeta({ u: X.ME.u, pk: X.ME.pk }, { w: { [X.ME.u]: st.all.k[X.ME.u.slice(0, 16)] }, c: st.all.c })).agents;
+    return Promise.all(list.map(async (a) => [a.name + (a.school && a.school !== "Central desk" ? ` (${a.school})` : ""), a.id || await personId(a.email)]));
+  })().catch((e) => { couns = null; throw e; }));
   const personId = async (email) => hex(await crypto.subtle.digest("SHA-256", enc("gems-productivity:person:" + email.split("@")[0].trim().toLowerCase()))).slice(0, 16);
   async function scopeFromForm(S, f) {
     const kind = f.querySelector("input[name=kind]:checked").value;
@@ -190,7 +195,7 @@
     if (S.id === "prod" && kind === "counsellor") {
       const who = f.querySelector("select[name=person]").value;
       if (!who) throw new Error("Pick the counsellor this login belongs to");
-      return { campuses: "counsellor", business: false, person: await personId(who) };
+      return { campuses: "counsellor", business: false, person: who };
     }
     if (kind !== "campus") return { campuses: kind, business: false };
     const picked = [...f.querySelectorAll(".camps input:checked")].map((c) => c.value);
@@ -446,8 +451,13 @@
     if (S.id === "prod") { const biz = h("input", { type: "checkbox", name: "biz" }); biz.checked = e ? !!e.business : true; kids.push(h("label", { class: "ck" }, biz, "Also show the Business tab for these campuses")); }
     const campBox = h("div", { class: "campbox" }, kids);
     campBox.hidden = kind !== "campus";
-    const sel = h("select", { name: "person" }, h("option", { value: "" }, "Pick the counsellor"), COUNSELLORS.map(([n, em]) => h("option", { value: em }, n)));
-    if (e && e.person) COUNSELLORS.forEach(async ([, em]) => { if (await personId(em) === e.person) sel.value = em; });
+    const sel = h("select", { name: "person" }, h("option", { value: "" }, "Loading counsellors…"));
+    if (e && e.person) { sel.append(h("option", { value: e.person }, "Same counsellor as now")); sel.value = e.person; }
+    counsellors().then((L) => {
+      const now = sel.value, gone = now && !L.some(([, id]) => id === now);
+      sel.replaceChildren(h("option", { value: "" }, "Pick the counsellor"), ...(gone ? [h("option", { value: now }, "Same counsellor as now")] : []), ...L.map(([n, id]) => h("option", { value: id }, n)));
+      sel.value = now;
+    }).catch(() => { sel.options[0].textContent = "Couldn't load the counsellors. Reload the page."; });
     const personBox = h("label", { class: "fld" }, h("span", { class: "lbl" }, "Which counsellor"), sel);
     personBox.hidden = kind !== "counsellor";
     const card = (v, title, sub) => {
