@@ -62,7 +62,7 @@
 (() => {
   "use strict";
   // Signed in from the Reports Hub (same site): the hub session opens the login's marketing audit file, which the
-  // marketing dashboard's nightly refresh rebuilds (Meta + Google Ads APIs). Budgets come from budget.json.
+  // marketing dashboard's nightly refresh rebuilds (Meta + Google Ads APIs). Budgets come from budget.enc.json (budget/seal.py).
   // Only Admin and Corporate logins see this report.
   const BASE = "/gems-team-productivity/", MKT = "/gems-marketing-audit/";
   const SESSION = "gems-productivity-session", STAMP = "gems-hub-signed-in", HOURS = 12;
@@ -88,6 +88,14 @@
     const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(256, 268) }, k, b.slice(268));
     const D = JSON.parse(await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
     return { pk, D };
+  }
+
+  async function openBudget(uid, pk) {   // budgets, sealed to each Admin and Corporate login by seal.py; null = not sealed to this login
+    const f = await (await get("budget.enc.json")).json();
+    if (!f.w[uid]) return null;
+    let raw; try { raw = await crypto.subtle.decrypt({ name: "RSA-OAEP" }, pk, b64(f.w[uid])); } catch (e) { return null; }   // login was reset since
+    const k = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+    return JSON.parse(utf8(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(f.iv) }, k, b64(f.ct))));
   }
 
   const L = (r) => (r / 1e5).toFixed(2) + " L";
@@ -133,7 +141,7 @@
       k("Remaining", L(T.ap.total - T.ut.total), `Google ${L(T.ap.google - T.ut.google)} · Meta ${L(T.ap.meta - T.ut.meta)}`) +
       k("% utilised", pct(P(T.ut.total, T.ap.total)), `Google ${pct(P(T.ut.google, T.ap.google))} · Meta ${pct(P(T.ut.meta, T.ap.meta))}`);
     $("#sub").textContent = `Spend from ${fmtDay(B.since)} to ${upto ? fmtDay(upto) : "today"}, excl. GST, ₹ lakhs. Live from the marketing dashboard (Meta + Google Ads APIs, refreshed every morning).`;
-    $("#foot").textContent = "Same spend as the Marketing audit. Budget: per school.";
+    $("#foot").textContent = B.foot || "Same spend as the Marketing audit.";
     $("#state").hidden = true; $("#rep").hidden = false;
     // Excel download: the same table as a CSV (opens in Excel)
     $("#dl").hidden = false;
@@ -166,7 +174,8 @@
       const link = JSON.parse(utf8(await crypto.subtle.decrypt({ name: "RSA-OAEP" }, me.pk, b64(hub))));
       const idx = (await (await get(MKT + "users.json")).json())[link.u];
       if (!idx) return stop("Marketing data not linked", "The linked marketing login was not found.", true);
-      const [B, X] = await Promise.all([get("budget.json").then((r) => r.json()), openFile(MKT, idx, b64(link.k)).then((x) => x.D)]);
+      const [B, X] = await Promise.all([openBudget(s.u, me.pk), openFile(MKT, idx, b64(link.k)).then((x) => x.D)]);
+      if (!B) return stop("Budgets not linked", "This login was added or reset after the budgets were last encrypted. Ask the admin to encrypt them again.", true);
       render(B, X);
     } catch (e) { console.error(e); stop("Could not load", "Something went wrong opening the data. Reload the page, or sign in on the Reports Hub again.", true); }
   })();

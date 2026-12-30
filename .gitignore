@@ -1,0 +1,4 @@
+# plaintext budgets: never commit (this repo is public)
+budget.json
+gems-marketing-budget.json
+__pycache__/

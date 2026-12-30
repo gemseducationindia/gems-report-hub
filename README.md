@@ -11,3 +11,9 @@ One home page for every GEMS Education India report and dashboard.
 - "Ask GEMS" (AI business assistant): type a question and Claude answers from the dashboard data, limited to your login's campuses. Each question starts a GitHub Actions run in gems-team-productivity (`ask.yml`, see `ask/README.md` there); answers take about a minute.
 
 Static page, no build step: `index.html` is the whole site. Served by GitHub Pages from `main` (root).
+
+## Budgets
+
+**Budget vs spend** (`budget/`, Admin and Corporate only) reads `budget/budget.enc.json`, encrypted by `budget/seal.py` so only those
+logins can open it. Keep the readable budget file outside this repo; to change a budget, edit that file and run
+`python budget/seal.py <file>`, then commit. Run it again after adding, resetting or removing an Admin or Corporate login.
